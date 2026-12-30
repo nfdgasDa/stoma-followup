@@ -50,7 +50,8 @@ cd frontend && npm install && npm run dev
 | 患者 | 13800001111 | 123456 | 张三（已绑定，主管 doctor1） |
 | 患者 | 13800003333 | 123456 | 王五（已绑定，D7 为网络随访，可演示自填） |
 
-> 新患者流程：医护端「患者管理」建档 → 详情中「生成绑定码」→ 患者端用手机号在绑定接口绑定（`POST /api/patient/bind`，参数 code、phone）后生成患者账号，初始密码 123456。
+> 新患者流程：医护端「患者管理」建档 → 患者在患者端 `/patient/bind-code` 输入手机号＋住院号生成绑定码（二维码＋6 位数字码，24 小时有效）→ 医生/护士用手机扫码打开 `/staff/bind?code=XXXXXX`（或在「扫码绑定」页输入 6 位码）→ 预览患者信息并确认绑定。绑定后患者与扫码医生一对一绑定，手机号即登录账号、初始密码 123456。
+> 手机扫码需将 `APP_BASE_URL` 设为局域网/公网可访问地址（默认 `http://localhost:8080`），例如 `APP_BASE_URL=http://192.168.1.10:8080`。
 
 ## 模块与接口概览
 
@@ -81,12 +82,12 @@ cd frontend && npm install && npm run dev
 
 ## OpenSpec 模块化开发记录
 
-10 个 capability 按模块顺序逐个走完 OpenSpec 流程：`openspec new change` → `proposal.md` → `specs/<capability>/spec.md`（delta）→ `design.md` → `tasks.md` → `openspec validate --strict` → 实现并运行接口验收脚本 → `openspec archive`。归档记录位于 `openspec/changes/archive/2026-12-30-module-01…10-*`。
+10 个 capability 按模块顺序逐个走完 OpenSpec 流程：`openspec new change` → `proposal.md` → `specs/<capability>/spec.md`（delta）→ `design.md` → `tasks.md` → `openspec validate --strict` → 实现并运行接口验收脚本 → `openspec archive`。归档记录位于 `openspec/changes/archive/2026-12-30-module-01…11-*`（其中 module-11 为绑定流程变更：改为患者端生成绑定码、医生扫码确认一对一绑定）。
 
 | 模块 | change | 验收脚本 | 断言数 |
 |---|---|---|---|
 | 1 平台管理 | module-01-platform-admin | `e2e/module-01-platform-admin.mjs` | 32 |
-| 2 患者绑定 | module-02-patient-bind | `e2e/module-02-patient-bind.mjs` | 29 |
+| 2 患者绑定 | module-02-patient-bind | `e2e/module-02-patient-bind.mjs` | 43 |
 | 3 出院前评估 | module-03-pre-discharge-assessment | `e2e/module-03-pre-discharge-assessment.mjs` | 10 |
 | 4 手术信息 | module-04-surgery-info | `e2e/module-04-surgery-info.mjs` | 10 |
 | 5 随访计划 | module-05-followup-plan | `e2e/module-05-followup-plan.mjs` | 18 |
@@ -95,11 +96,12 @@ cd frontend && npm install && npm run dev
 | 8 居家咨询 | module-08-home-consultation | `e2e/module-08-home-consultation.mjs` | 30 |
 | 9 公益活动 | module-09-public-activity | `e2e/module-09-public-activity.mjs` | 24 |
 | 10 问卷与报告 | module-10-survey-report | `e2e/module-10-survey-report.mjs` | 26 |
+| 11 患者生成码/医护扫码绑定 | module-11-patient-bind-qr | `e2e/module-11-patient-bind-qr.mjs` | 22 |
 
 验收脚本依赖运行中的服务（`http://localhost:8080`）与本机 MySQL 客户端（`e2e/lib.mjs` 中路径可用 `MYSQL_BIN` 覆盖），仅用于构造过期/超时夹具与清理测试数据。脚本均可重复执行（运行前后自动清理验收夹具）：
 
 ```bash
-npm run verify                          # 顺序跑完 10 个模块并汇总（当前 239 断言）
+npm run verify                          # 顺序跑完 11 个模块脚本并汇总（当前 275 断言）
 node e2e/module-01-platform-admin.mjs   # 单独跑某一个模块
 npm run verify:ui                       # 无头 Chrome 巡检医护端 10 页 + 患者端 8 页（需本机 Chrome 与 npm install）
 openspec validate --specs --strict      # 验证 10 个基线 spec

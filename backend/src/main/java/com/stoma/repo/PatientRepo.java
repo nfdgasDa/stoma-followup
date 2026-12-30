@@ -5,5 +5,6 @@ import java.util.List;
 import java.util.Optional;
 public interface PatientRepo extends JpaRepository<Patient, Long> {
     Optional<Patient> findByInpatientNoAndDeptId(String inpatientNo, Long deptId);
+    Optional<Patient> findFirstByPhoneAndInpatientNoOrderByIdDesc(String phone, String inpatientNo);
     List<Patient> findByDoctorId(Long doctorId);
 }

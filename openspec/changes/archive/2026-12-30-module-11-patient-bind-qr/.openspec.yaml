@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-12-30
+goal: 更新 patient-bind 规格与实现，保证绑定在院内当场闭环

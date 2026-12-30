@@ -64,8 +64,8 @@ try {
   check('再次提醒被拒绝', r.status === 400 && r.json?.message === '已提醒过 1 次，不可再次提醒', JSON.stringify(r.json))
 
   // ===== 患者绑定与提交 =====
-  r = await call('POST', `/api/patients/${pid}/bind-code`, { token: docToken })
-  r = await call('POST', '/api/patient/bind', { body: { code: r.json.data.code, phone: P.phone } })
+  r = await call('POST', '/api/patient/bind-code', { body: { phone: P.phone, inpatientNo: P.inpatientNo } })
+  r = await call('POST', '/api/bind/confirm', { token: docToken, body: { code: r.json.data.code } })
   userId = r.json.data.userId
   r = await login(P.phone, '123456')
   const patToken = r.json.data.token

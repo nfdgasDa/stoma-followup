@@ -83,9 +83,9 @@ try {
   r = await call('POST', `/api/followups/${bD7.id}/remind`, { token: docToken })
   check('同一计划不可重复催办', r.status === 400 && r.json?.message === '该计划已催办过，不可重复催办', JSON.stringify(r.json))
 
-  // 绑定患者乙并登录自填
-  r = await call('POST', `/api/patients/${b.pid}/bind-code`, { token: docToken })
-  r = await call('POST', '/api/patient/bind', { body: { code: r.json.data.code, phone: P2.phone } })
+  // 绑定患者乙（患者端生成码 → 医护扫码确认）并登录自填
+  r = await call('POST', '/api/patient/bind-code', { body: { phone: P2.phone, inpatientNo: P2.inpatientNo } })
+  r = await call('POST', '/api/bind/confirm', { token: docToken, body: { code: r.json.data.code } })
   ids.users.push(r.json.data.userId)
   r = await login(P2.phone, '123456')
   const patToken = r.json.data.token

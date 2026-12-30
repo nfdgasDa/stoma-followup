@@ -3,6 +3,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 const routes = [
   { path: '/', redirect: '/staff' },
   { path: '/staff/login', component: () => import('./staff/StaffLogin.vue') },
+  { path: '/staff/bind', component: () => import('./staff/BindConfirm.vue') },
   {
     path: '/staff', component: () => import('./staff/StaffLayout.vue'),
     children: [
@@ -20,6 +21,7 @@ const routes = [
     ]
   },
   { path: '/patient/login', component: () => import('./patient/PatientLogin.vue') },
+  { path: '/patient/bind-code', component: () => import('./patient/PBindCode.vue') },
   {
     path: '/patient', component: () => import('./patient/PatientLayout.vue'),
     children: [
@@ -39,11 +41,19 @@ const routes = [
 
 const router = createRouter({ history: createWebHistory(), routes })
 router.beforeEach((to) => {
-  if (to.path.startsWith('/staff') && !to.path.endsWith('/login') && !localStorage.getItem('token_staff')) return '/staff/login'
-  if (to.path.startsWith('/patient') && !to.path.endsWith('/login') && !localStorage.getItem('token_patient')) return '/patient/login'
+  if (to.path.startsWith('/staff') && !to.path.endsWith('/login') && !localStorage.getItem('token_staff')) {
+    return { path: '/staff/login', query: { redirect: to.fullPath } }
+  }
+  if (to.path.startsWith('/patient') && !to.path.endsWith('/login') && to.path !== '/patient/bind-code' && !localStorage.getItem('token_patient')) {
+    return '/patient/login'
+  }
   if (to.path.endsWith('/login')) {
     const sc = to.path.startsWith('/staff') ? 'staff' : 'patient'
-    if (localStorage.getItem('token_' + sc)) return to.path.replace('/login', '')
+    if (localStorage.getItem('token_' + sc)) {
+      const redirect = typeof to.query.redirect === 'string' ? to.query.redirect : ''
+      if (sc === 'staff' && redirect.startsWith('/staff')) return redirect
+      return to.path.replace('/login', '')
+    }
   }
   return true
 })

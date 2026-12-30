@@ -34,7 +34,7 @@ console.log('after login url:', page.url())
 await shot('02-staff-dashboard')
 
 const staffRoutes = [
-  ['staff/patients', '03-patients'], ['staff/followups', '04-followups'], ['staff/warnings', '05-warnings'],
+  ['staff/patients', '03-patients'], ['staff/bind', '03b-bind'], ['staff/followups', '04-followups'], ['staff/warnings', '05-warnings'],
   ['staff/scales', '06-scales'], ['staff/edu', '07-edu'], ['staff/tickets', '08-tickets'],
   ['staff/ai', '09-ai'], ['staff/activities', '10-activities'], ['staff/survey', '11-survey'], ['staff/system', '12-system']
 ]
@@ -50,6 +50,10 @@ const p2 = await browser.newPage()
 await p2.setViewport({ width: 414, height: 896, isMobile: true, hasTouch: true })
 p2.on('pageerror', e => errors.push('P-PAGEERROR: ' + e.message))
 p2.on('console', m => { if (m.type() === 'error') errors.push('P-CONSOLE: ' + m.text().slice(0, 200)) })
+await p2.goto(BASE + '/patient/bind-code', { waitUntil: 'networkidle2' })
+await new Promise(r => setTimeout(r, 700))
+console.log('patient/bind-code -> body len', (await p2.evaluate(() => document.body.innerText.length)))
+await p2.screenshot({ path: `${outDir}/19b-patient-bind-code.png` })
 await p2.goto(BASE + '/patient/login', { waitUntil: 'networkidle2' })
 await new Promise(r => setTimeout(r, 700))
 await p2.screenshot({ path: `${outDir}/20-patient-login.png` })

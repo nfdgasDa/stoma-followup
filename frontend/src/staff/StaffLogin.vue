@@ -19,10 +19,11 @@
 </template>
 <script setup>
 import { reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { post, setScope } from '../api'
 import { ElMessage } from 'element-plus'
 
+const route = useRoute()
 const router = useRouter()
 const form = reactive({ username: 'admin', password: '123456' })
 const loading = ref(false)
@@ -36,7 +37,8 @@ async function submit() {
     localStorage.setItem('user_staff', JSON.stringify(data.user))
     if (data.user.role === 'PATIENT') { ElMessage.warning('患者账号请从患者端登录'); return }
     ElMessage.success('登录成功')
-    router.replace('/staff')
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+    router.replace(redirect.startsWith('/staff') ? redirect : '/staff')
   } catch (e) { ElMessage.error(e.message) } finally { loading.value = false }
 }
 </script>

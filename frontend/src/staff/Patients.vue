@@ -54,13 +54,7 @@
           </el-descriptions>
 
           <div class="sub-title">绑定码</div>
-          <div class="flex gap8">
-            <el-button type="primary" plain :disabled="detail.bound" @click="genBindCode">生成绑定码</el-button>
-            <div v-if="bindCode" class="code-box">
-              绑定码 <b class="mono">{{ bindCode.code }}</b>，有效期至 {{ fmtDate(bindCode.expireAt) }}
-            </div>
-          </div>
-          <div v-if="bindCode" class="muted mt12">二维码内容：<span class="mono">{{ bindCode.qrContent }}</span>（可生成二维码供患者扫码）</div>
+          <div class="muted">{{ detail.bound ? '该患者已完成绑定（与主管医护一对一）' : '绑定码由患者在患者端「生成绑定码」页出示，请医生/护士在「扫码绑定」页扫码或输入 6 位码确认。' }}</div>
 
           <div class="sub-title">改绑主管医护</div>
           <div class="flex gap8">
@@ -202,7 +196,6 @@ const createForm = reactive({ name: '', gender: 'M', age: 60, phone: '', inpatie
 const drawer = ref(false)
 const tab = ref('info')
 const detail = reactive({})
-const bindCode = ref(null)
 const doctors = ref([])
 const rebindForm = reactive({ newDoctorId: null, reason: '' })
 const surgeryForm = reactive({})
@@ -232,7 +225,6 @@ async function createPatient() {
 async function openDetail(row) {
   drawer.value = true
   tab.value = 'info'
-  bindCode.value = null
   Object.keys(detail).forEach(k => delete detail[k])
   await loadDetail(row.id)
   if (isHead && doctors.value.length === 0) {
@@ -248,9 +240,6 @@ async function loadDetail(id) {
 async function onTabChange(name) {
   if (name === 'assess') assessList.value = await get(`/api/patients/${detail.id}/assessments`)
   if (name === 'edu') dischargeList.value = await get(`/api/patients/${detail.id}/discharge-edu`)
-}
-async function genBindCode() {
-  try { bindCode.value = await post(`/api/patients/${detail.id}/bind-code`); ElMessage.success('绑定码已生成，24 小时内有效') } catch (e) { ElMessage.error(e.message) }
 }
 async function doRebind() {
   if (!rebindForm.newDoctorId) return ElMessage.warning('请选择目标医护')

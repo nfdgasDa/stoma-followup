@@ -10,10 +10,11 @@
       <van-field v-model="form.password" type="password" label="密码" placeholder="初始密码 123456" />
       <div style="padding: 16px">
         <van-button type="primary" block round :loading="loading" @click="submit">登录</van-button>
+        <van-button block round plain type="primary" style="margin-top: 10px" @click="$router.push('/patient/bind-code')">首次使用？患者端生成绑定码</van-button>
       </div>
       <div class="pl-tip">
-        <p>首次使用？请让医护人员在系统中生成绑定码，绑定后手机号即为登录账号，初始密码 123456。</p>
-        <p>已被绑定但未设置密码？请联系医护人员或到院后重新获取绑定码。</p>
+        <p>未绑定患者请在患者端录入手机号与住院号生成绑定码，出示给医生/护士当面扫码确认。</p>
+        <p>绑定成功后，手机号即为登录账号，初始密码 123456。</p>
         <p><a @click="$router.push('/staff/login')">医护 / 科室负责人登录 →</a></p>
       </div>
     </div>

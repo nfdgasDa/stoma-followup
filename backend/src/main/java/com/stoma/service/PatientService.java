@@ -4,6 +4,7 @@ import com.stoma.common.BizException;
 import com.stoma.config.AuthContext;
 import com.stoma.entity.*;
 import com.stoma.repo.*;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -19,6 +20,8 @@ public class PatientService {
     private final SysUserRepo userRepo;
     private final LogService logService;
     private final com.stoma.repo.ScaleRepo scaleRepo;
+    @Value("${app.base-url:http://localhost:8080}")
+    private String baseUrl;
     public PatientService(PatientRepo patientRepo, BindCodeRepo bindCodeRepo, BindingRepo bindingRepo, SurgeryInfoRepo surgeryRepo,
                           FollowupPlanRepo planRepo, SysUserRepo userRepo, LogService logService, com.stoma.repo.ScaleRepo scaleRepo) {
         this.patientRepo = patientRepo; this.bindCodeRepo = bindCodeRepo; this.bindingRepo = bindingRepo;
@@ -56,31 +59,68 @@ public class PatientService {
         List<Patient> all = "HEAD".equals(u.getRole()) ? patientRepo.findAll() : patientRepo.findByDoctorId(u.getId());
         return all.stream().filter(p -> isBlank(keyword) || (p.getName() != null && p.getName().contains(keyword)) || (p.getInpatientNo() != null && p.getInpatientNo().contains(keyword))).toList();
     }
-    public Map<String, Object> generateBindCode(Long patientId) {
-        Patient p = patientRepo.findById(patientId).orElseThrow(() -> new BizException("患者不存在"));
-        checkScope(p);
-        if (bindingRepo.findFirstByPatientIdAndStatus(patientId, "ACTIVE").isPresent()) throw new BizException(1002, "已绑定，无需重复绑定");
+    /** 患者在患者端凭手机号 + 住院号生成一次性绑定码（二维码链接指向医护端确认页） */
+    public Map<String, Object> patientGenerateBindCode(String phone, String inpatientNo) {
+        if (isBlank(phone) || !phone.trim().matches("^1[3-9]\\d{9}$")) throw new BizException("手机号格式不正确");
+        if (isBlank(inpatientNo)) throw new BizException("请输入住院号");
+        Patient p = patientRepo.findFirstByPhoneAndInpatientNoOrderByIdDesc(phone.trim(), inpatientNo.trim())
+                .orElseThrow(() -> new BizException("未找到匹配的患者档案，请联系医护人员确认手机号与住院号"));
+        if (bindingRepo.findFirstByPatientIdAndStatus(p.getId(), "ACTIVE").isPresent()) throw new BizException(1002, "已绑定，无需重复绑定");
+        // 同一患者只保留一个有效码：新码生成后旧码立即失效
+        for (BindCode old : bindCodeRepo.findByPatientIdAndUsedFalse(p.getId())) {
+            old.setExpireAt(LocalDateTime.now().minusSeconds(1));
+            bindCodeRepo.save(old);
+        }
         BindCode c = new BindCode();
-        c.setPatientId(patientId);
-        c.setCode(String.format("%06d", new Random().nextInt(1000000)));
+        c.setPatientId(p.getId());
+        String code;
+        do { code = String.format("%06d", new Random().nextInt(1000000)); } while (bindCodeRepo.findByCode(code).isPresent());
+        c.setCode(code);
         c.setExpireAt(LocalDateTime.now().plusHours(24));
         c.setUsed(false); c.setCreatedAt(LocalDateTime.now());
         bindCodeRepo.save(c);
-        logService.log("BIND_CODE", "患者:" + p.getName(), "生成绑定码");
+        logService.log("BIND_CODE", "患者:" + p.getName(), "患者端生成绑定码");
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("code", c.getCode()); m.put("expireAt", c.getExpireAt()); m.put("qrContent", "stoma://bind?code=" + c.getCode());
+        m.put("code", c.getCode()); m.put("expireAt", c.getExpireAt());
+        String base = baseUrl == null ? "http://localhost:8080" : baseUrl.replaceAll("/+$", "");
+        m.put("qrContent", base + "/staff/bind?code=" + c.getCode());
         return m;
     }
-    public Map<String, Object> patientBind(String code, String phone) {
-        BindCode c = bindCodeRepo.findByCode(code).orElse(null);
-        if (c == null) throw new BizException(1001, "绑定码已失效，请联系医护人员重新获取");
-        Patient p = patientRepo.findById(c.getPatientId()).orElseThrow(() -> new BizException(1001, "绑定码已失效，请联系医护人员重新获取"));
-        // 已绑定患者重复扫码优先返回 1002，再判断绑定码是否已使用或过期
-        if (bindingRepo.findFirstByPatientIdAndStatus(p.getId(), "ACTIVE").isPresent()) throw new BizException(1002, "已绑定，无需重复绑定");
-        if (Boolean.TRUE.equals(c.getUsed()) || c.getExpireAt().isBefore(LocalDateTime.now())) throw new BizException(1001, "绑定码已失效，请联系医护人员重新获取");
-        String loginPhone = isBlank(phone) ? p.getPhone() : phone;
-        if (!loginPhone.matches("^1[3-9]\\d{9}$")) throw new BizException("手机号格式不正确");
+
+    /** 患者端轮询绑定状态：valid=码仍可用，bound=该患者已完成绑定 */
+    public Map<String, Object> patientBindStatus(String code) {
+        BindCode c = isBlank(code) ? null : bindCodeRepo.findByCode(code.trim()).orElse(null);
+        boolean valid = c != null && !Boolean.TRUE.equals(c.getUsed()) && c.getExpireAt() != null && c.getExpireAt().isAfter(LocalDateTime.now());
+        boolean bound = c != null && bindingRepo.findFirstByPatientIdAndStatus(c.getPatientId(), "ACTIVE").isPresent();
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("valid", valid); m.put("bound", bound);
+        return m;
+    }
+
+    /** 医护扫码后校验绑定码并返回待确认的患者信息 */
+    public Map<String, Object> previewBindCode(String code) {
+        requireStaffRole();
+        BindCode c = requireUsableCode(code);
+        Patient p = patientRepo.findById(c.getPatientId()).orElseThrow(() -> new BizException(1001, "绑定码已失效，请患者在患者端重新生成"));
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("code", c.getCode()); m.put("expireAt", c.getExpireAt());
+        m.put("patientId", p.getId()); m.put("name", p.getName());
+        m.put("gender", p.getGender()); m.put("age", p.getAge());
+        m.put("inpatientNo", p.getInpatientNo());
+        m.put("phoneMasked", maskPhone(p.getPhone()));
+        return m;
+    }
+
+    /** 医护扫码确认绑定：患者与扫码医护建立一对一关系，并创建患者登录账号 */
+    public Map<String, Object> confirmBind(String code) {
+        SysUser staff = AuthContext.require();
+        requireStaffRole();
+        BindCode c = requireUsableCode(code);
+        Patient p = patientRepo.findById(c.getPatientId()).orElseThrow(() -> new BizException(1001, "绑定码已失效，请患者在患者端重新生成"));
+        String loginPhone = p.getPhone();
+        if (isBlank(loginPhone) || !loginPhone.matches("^1[3-9]\\d{9}$")) throw new BizException("手机号格式不正确");
         SysUser u = userRepo.findByUsername(loginPhone).orElse(null);
+        if (u != null && !"PATIENT".equals(u.getRole())) throw new BizException("该手机号已被非患者账号占用，请联系管理员");
         if (u == null) {
             u = new SysUser();
             u.setUsername(loginPhone); u.setRealName(p.getName()); u.setRole("PATIENT"); u.setDeptId(p.getDeptId());
@@ -88,15 +128,37 @@ public class PatientService {
             u.setPassword(new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().encode("123456"));
             u = userRepo.save(u);
         }
-        p.setUserId(u.getId()); patientRepo.save(p);
+        // 一对一：患者归属扫码确认的医护，并建立唯一生效绑定
+        p.setUserId(u.getId()); p.setDoctorId(staff.getId()); patientRepo.save(p);
         Binding b = new Binding();
-        b.setPatientId(p.getId()); b.setDoctorId(p.getDoctorId()); b.setStatus("ACTIVE"); b.setBoundAt(LocalDateTime.now());
+        b.setPatientId(p.getId()); b.setDoctorId(staff.getId()); b.setStatus("ACTIVE"); b.setBoundAt(LocalDateTime.now());
         bindingRepo.save(b);
-        c.setUsed(true); c.setUsedByUserId(u.getId()); bindCodeRepo.save(c);
-        logService.log("BIND", "患者:" + p.getName(), "绑定成功");
+        c.setUsed(true); c.setUsedByUserId(staff.getId()); bindCodeRepo.save(c);
+        logService.log("BIND", "患者:" + p.getName(), "医护扫码确认绑定");
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("patientId", p.getId()); m.put("userId", u.getId()); m.put("username", u.getUsername());
+        m.put("patientId", p.getId()); m.put("patientName", p.getName());
+        m.put("userId", u.getId()); m.put("username", u.getUsername()); m.put("doctorId", staff.getId());
         return m;
+    }
+
+    private void requireStaffRole() {
+        SysUser u = AuthContext.require();
+        if (!"HEAD".equals(u.getRole()) && !"DOCTOR".equals(u.getRole())) throw new BizException(403, "无权限：仅医护可操作");
+    }
+
+    private BindCode requireUsableCode(String code) {
+        BindCode c = isBlank(code) ? null : bindCodeRepo.findByCode(code.trim()).orElse(null);
+        if (c == null) throw new BizException(1001, "绑定码已失效，请患者在患者端重新生成");
+        Patient p = patientRepo.findById(c.getPatientId()).orElseThrow(() -> new BizException(1001, "绑定码已失效，请患者在患者端重新生成"));
+        if (bindingRepo.findFirstByPatientIdAndStatus(p.getId(), "ACTIVE").isPresent()) throw new BizException(1002, "已绑定，无需重复绑定");
+        if (Boolean.TRUE.equals(c.getUsed()) || c.getExpireAt() == null || c.getExpireAt().isBefore(LocalDateTime.now()))
+            throw new BizException(1001, "绑定码已失效，请患者在患者端重新生成");
+        return c;
+    }
+
+    private static String maskPhone(String phone) {
+        if (phone == null || phone.length() < 7) return phone;
+        return phone.substring(0, 3) + "****" + phone.substring(phone.length() - 4);
     }
     public Binding rebind(Long patientId, Long newDoctorId, String reason) {
         Patient p = patientRepo.findById(patientId).orElseThrow(() -> new BizException("患者不存在"));

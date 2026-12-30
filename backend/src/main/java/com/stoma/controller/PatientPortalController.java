@@ -16,9 +16,15 @@ public class PatientPortalController {
     public PatientPortalController(PatientService patientService, PatientRepo patientRepo, FollowupPlanRepo planRepo) {
         this.patientService = patientService; this.patientRepo = patientRepo; this.planRepo = planRepo;
     }
-    @PostMapping("/api/patient/bind")
-    public ApiResult<Map<String, Object>> bind(@RequestBody Map<String, Object> body) {
-        return ApiResult.ok(patientService.patientBind(String.valueOf(body.get("code")), body.get("phone") == null ? null : String.valueOf(body.get("phone"))));
+    @PostMapping("/api/patient/bind-code")
+    public ApiResult<Map<String, Object>> bindCode(@RequestBody Map<String, Object> body) {
+        return ApiResult.ok(patientService.patientGenerateBindCode(
+                body.get("phone") == null ? null : String.valueOf(body.get("phone")),
+                body.get("inpatientNo") == null ? null : String.valueOf(body.get("inpatientNo"))));
+    }
+    @GetMapping("/api/patient/bind-status")
+    public ApiResult<Map<String, Object>> bindStatus(@RequestParam String code) {
+        return ApiResult.ok(patientService.patientBindStatus(code));
     }
     @GetMapping("/api/patient/me")
     public ApiResult<Map<String, Object>> me() {

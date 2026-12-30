@@ -40,8 +40,6 @@ public class PatientController {
         m.put("bindings", bindingRepo.findByPatientIdOrderByIdDesc(id));
         return ApiResult.ok(m);
     }
-    @PostMapping("/{id}/bind-code")
-    public ApiResult<Map<String, Object>> bindCode(@PathVariable Long id) { requireStaff(); return ApiResult.ok(patientService.generateBindCode(id)); }
     @PostMapping("/{id}/rebind")
     public ApiResult<Binding> rebind(@PathVariable Long id, @RequestBody Map<String, Object> body) {
         requireStaff();

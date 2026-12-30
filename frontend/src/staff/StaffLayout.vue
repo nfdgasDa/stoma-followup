@@ -11,6 +11,7 @@
       <el-menu :default-active="$route.path" router class="menu" background-color="#1f2d3d" text-color="#c0c8d2" active-text-color="#ffffff">
         <el-menu-item index="/staff"><span>工作台</span></el-menu-item>
         <el-menu-item index="/staff/patients"><span>患者管理</span></el-menu-item>
+        <el-menu-item index="/staff/bind"><span>扫码绑定</span></el-menu-item>
         <el-menu-item index="/staff/followups"><span>随访执行</span></el-menu-item>
         <el-menu-item index="/staff/warnings"><span>预警处理</span></el-menu-item>
         <el-menu-item index="/staff/scales"><span>随访量表</span></el-menu-item>

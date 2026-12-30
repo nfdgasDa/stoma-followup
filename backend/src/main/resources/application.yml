@@ -15,3 +15,7 @@ spring:
     properties:
       hibernate:
         dialect: org.hibernate.dialect.MySQLDialect
+
+app:
+  # 二维码链接指向的对外访问地址，手机扫码时需改为局域网/公网可访问地址
+  base-url: ${APP_BASE_URL:http://localhost:8080}
