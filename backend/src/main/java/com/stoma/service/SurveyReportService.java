@@ -6,6 +6,7 @@ import com.stoma.common.BizException;
 import com.stoma.entity.*;
 import com.stoma.repo.*;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -44,6 +45,7 @@ public class SurveyReportService {
         }
         return out;
     }
+    @Transactional
     public void saveQuestions(List<Map<String, Object>> list) {
         if (list == null || list.size() != 6) throw new BizException("满意度问卷须为 5 道单选题 + 1 条建议");
         int single = 0, text = 0;
