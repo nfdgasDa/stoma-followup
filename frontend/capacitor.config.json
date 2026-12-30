@@ -1,0 +1,12 @@
+{
+  "appId": "com.stomafollow.app",
+  "appName": "造口随访",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

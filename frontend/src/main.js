@@ -7,6 +7,7 @@ import 'vant/lib/index.css'
 import App from './App.vue'
 import router from './router'
 import { initPwa } from './pwa'
+import { isNativeApp } from './api'
 import './style.css'
 
 const app = createApp(App)
@@ -20,4 +21,4 @@ window.__onUnauthorized = (sc) => {
   else router.replace('/staff/login')
 }
 
-initPwa()
+if (!isNativeApp()) initPwa()

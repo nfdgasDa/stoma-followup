@@ -115,3 +115,25 @@ openspec validate --specs --strict      # 验证 12 个基线 spec
 `openspec/config.yaml` 的 `operations` 中已写入流程约束：每个模块先有验收脚本、断言全通过再勾选 `tasks` 并归档，归档前跑 `npm run verify` 并在提交信息注明断言数。
 
 模块化过程中发现并修复的问题：登录日志操作人缺失（`AuthContext` 未写入）、患者 token 可调用建档/绑定码/改绑/评估/出院宣教写接口、重复扫码绑定返回 1001 而非 1002、字典项删除缺少引用校验、工作台缺少待回复工单数、统计缺少满意度均分、问卷题目整体保存缺少事务（`@Transactional`）。
+
+## 手机安装包（Android APK）
+
+前端已用 Capacitor 8 封装为 Android 应用（`frontend/android`），把网页资源打进 APK，接口指向后端服务器地址，安装后直接运行，医护端 / 患者端共用同一个 App（登录页可切换）。
+
+- 构建产物：`output/造口随访-v1.0.apk`（release 签名，约 4MB，minSdk 24 / targetSdk 36）
+- 默认后端地址：`http://10.159.44.74:8080`（构建时写入 `src/api.js` 的 `DEFAULT_SERVER`，可用 `VITE_DEFAULT_SERVER` 覆盖）；IP 变化时在 App 登录页点“服务器设置”修改即可，无需重新打包
+- App 内自动切换为 hash 路由、跳过 PWA Service Worker，接口走跨域请求（后端 CORS 已允许 `https://localhost`）
+- 后端需以局域网地址启动，患者绑定码二维码才会指向手机可访问的地址：`APP_BASE_URL=http://<本机IP>:8080 java -jar target/stoma-followup-backend-1.0.0.jar`
+
+重新打包（需 JDK 21 + Android SDK，`ANDROID_HOME` 指向 SDK 目录）：
+
+```bash
+cd frontend
+npm run build
+npx cap sync android
+cd android && ./gradlew assembleRelease      # 产物 app/build/outputs/apk/release/app-release.apk
+```
+
+签名密钥库：`frontend/android/keystore/stoma-release.keystore`（alias `stoma`，口令 `123456`，演示用途）。
+
+手机使用条件：手机与电脑连接同一 Wi-Fi，且电脑防火墙放行 8080 入站（管理员命令行：`New-NetFirewallRule -DisplayName "StomaFollowup 8080" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow`）；App 内“扫一扫”需要授权相机，也可用系统相机扫码或手动输入 6 位绑定码。

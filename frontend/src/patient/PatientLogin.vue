@@ -16,6 +16,13 @@
         <p>未绑定患者请在患者端录入手机号与住院号生成绑定码，出示给医生/护士当面扫码确认。</p>
         <p>绑定成功后，手机号即为登录账号，初始密码 123456。</p>
         <p><a @click="$router.push('/staff/login')">医护 / 科室负责人登录 →</a></p>
+        <div v-if="isNative" class="pl-server">
+          <p><a @click="showServer = !showServer">服务器设置（{{ server }}）</a></p>
+          <div v-if="showServer" class="pl-server-row">
+            <input v-model="serverInput" placeholder="http://192.168.x.x:8080" />
+            <button type="button" @click="saveServer">保存</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -23,12 +30,23 @@
 <script setup>
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { post, setScope } from '../api'
+import { post, setScope, isNativeApp, getServerBase, setServerBase } from '../api'
 import { showToast } from 'vant'
 
 const router = useRouter()
 const form = reactive({ username: '', password: '' })
 const loading = ref(false)
+const isNative = isNativeApp()
+const server = ref(getServerBase())
+const serverInput = ref(server.value)
+const showServer = ref(false)
+function saveServer() {
+  server.value = setServerBase(serverInput.value)
+  serverInput.value = server.value
+  showServer.value = false
+  showToast('服务器地址已保存')
+  setTimeout(() => location.reload(), 300)
+}
 setScope('patient')
 async function submit() {
   if (!form.username || !form.password) return showToast('请输入手机号和密码')
@@ -51,4 +69,7 @@ async function submit() {
 .pl-form { background: #fff; margin: 0 16px; border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.06); padding: 10px 0 4px; }
 .pl-tip { padding: 4px 16px 18px; font-size: 12px; color: #909399; line-height: 1.7; }
 .pl-tip a { color: #1989fa; }
+.pl-server-row { display: flex; gap: 6px; margin-top: 4px; }
+.pl-server-row input { flex: 1; height: 30px; border: 1px solid #dcdfe6; border-radius: 6px; padding: 0 8px; font-size: 12px; }
+.pl-server-row button { height: 30px; padding: 0 12px; border: none; border-radius: 6px; background: #1989fa; color: #fff; font-size: 12px; }
 </style>

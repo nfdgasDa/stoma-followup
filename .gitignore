@@ -12,3 +12,12 @@ frontend/dist/
 # root verify tooling
 node_modules/
 e2e/shots/
+
+# android (Capacitor) build output
+frontend/android/.gradle/
+frontend/android/build/
+frontend/android/app/build/
+frontend/android/capacitor-cordova-android-plugins/build/
+frontend/android/app/src/main/assets/public/
+frontend/android/app/src/main/assets/capacitor.config.json
+frontend/android/local.properties

@@ -1,13 +1,41 @@
 import axios from 'axios'
 
+// 打包为手机 App（Capacitor）时页面由本地 WebView 提供，接口需指向后端服务器地址；
+// 网页 / PWA 模式保持同源相对路径。默认地址在构建时注入，可在登录页“服务器设置”中修改。
+const DEFAULT_SERVER = (import.meta.env.VITE_DEFAULT_SERVER || 'http://10.159.44.74:8080').replace(/\/+$/, '')
+
+export function isNativeApp() {
+  return typeof window !== 'undefined' && !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform())
+}
+
+export function getServerBase() {
+  const v = (typeof localStorage !== 'undefined' && localStorage.getItem('server_base')) || ''
+  return (v || DEFAULT_SERVER).replace(/\/+$/, '')
+}
+
+export function setServerBase(v) {
+  const s = String(v || '').trim().replace(/\/+$/, '')
+  if (s) localStorage.setItem('server_base', s)
+  else localStorage.removeItem('server_base')
+  return getServerBase()
+}
+
+export function currentPath() {
+  if (typeof location === 'undefined') return ''
+  // App 内使用 hash 路由（/#/patient/login），网页使用 history 路由
+  if (location.hash && location.hash.length > 1) return location.hash.replace(/^#/, '')
+  return location.pathname
+}
+
 export const api = axios.create({ baseURL: '', timeout: 20000 })
 
 export function setScope() {}
 export function currentScope() {
-  return typeof location !== 'undefined' && location.pathname.startsWith('/patient') ? 'patient' : 'staff'
+  return currentPath().startsWith('/patient') ? 'patient' : 'staff'
 }
 
 api.interceptors.request.use(cfg => {
+  if (isNativeApp() && !/^https?:\/\//i.test(cfg.url || '')) cfg.baseURL = getServerBase()
   const t = localStorage.getItem('token_' + (cfg.scope || currentScope()))
   if (t) cfg.headers.Authorization = 'Bearer ' + t
   return cfg

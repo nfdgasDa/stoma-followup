@@ -13,6 +13,13 @@
         <el-button type="primary" size="large" style="width:100%" :loading="loading" @click="submit">登录</el-button>
       </el-form>
       <div class="muted mt12">演示账号：admin / 123456（科室负责人），doctor1 / 123456（医护）</div>
+      <div v-if="isNative" class="mt12 server-box">
+        <el-link type="info" @click="showServer = !showServer">服务器设置（{{ server }}）</el-link>
+        <div v-if="showServer" class="server-row">
+          <el-input v-model="serverInput" size="small" placeholder="http://192.168.x.x:8080" />
+          <el-button size="small" type="primary" @click="saveServer">保存</el-button>
+        </div>
+      </div>
       <div class="mt12"><el-link type="primary" @click="$router.push('/patient/login')">我是患者，前往患者端 →</el-link></div>
     </div>
   </div>
@@ -20,13 +27,24 @@
 <script setup>
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { post, setScope } from '../api'
+import { post, setScope, isNativeApp, getServerBase, setServerBase } from '../api'
 import { ElMessage } from 'element-plus'
 
 const route = useRoute()
 const router = useRouter()
 const form = reactive({ username: 'admin', password: '123456' })
 const loading = ref(false)
+const isNative = isNativeApp()
+const server = ref(getServerBase())
+const serverInput = ref(server.value)
+const showServer = ref(false)
+function saveServer() {
+  server.value = setServerBase(serverInput.value)
+  serverInput.value = server.value
+  showServer.value = false
+  ElMessage.success('服务器地址已保存')
+  setTimeout(() => location.reload(), 300)
+}
 setScope('staff')
 async function submit() {
   if (!form.username || !form.password) return ElMessage.warning('请输入账号和密码')
@@ -47,6 +65,7 @@ async function submit() {
 .login-box { width: 380px; background: #fff; padding: 32px 30px; border-radius: 12px; box-shadow: 0 8px 30px rgba(64,158,255,.12); }
 .login-box h2 { margin: 0 0 4px; font-size: 20px; text-align: center; }
 .login-box > p { text-align: center; margin: 0 0 18px; }
+.server-row { display: flex; gap: 8px; margin-top: 8px; }
 @media (max-width: 768px) {
   .login-wrap { padding: 16px; }
   .login-box { width: 100%; max-width: 380px; padding: 24px 20px; }

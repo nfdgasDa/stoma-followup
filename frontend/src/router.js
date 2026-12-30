@@ -1,4 +1,5 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory, createWebHashHistory } from 'vue-router'
+import { isNativeApp } from './api'
 
 const routes = [
   { path: '/', redirect: '/staff' },
@@ -39,7 +40,8 @@ const routes = [
   { path: '/patient/edu/:id', component: () => import('./patient/PEduDetail.vue') }
 ]
 
-const router = createRouter({ history: createWebHistory(), routes })
+// App（Capacitor）内用 hash 路由，避免本地文件协议下深链刷新 404；网页仍用 history 路由
+const router = createRouter({ history: isNativeApp() ? createWebHashHistory() : createWebHistory(), routes })
 router.beforeEach((to) => {
   if (to.path.startsWith('/staff') && !to.path.endsWith('/login') && !localStorage.getItem('token_staff')) {
     return { path: '/staff/login', query: { redirect: to.fullPath } }
