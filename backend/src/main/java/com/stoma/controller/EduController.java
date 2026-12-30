@@ -79,6 +79,8 @@ public class EduController {
     // ---- 出院宣教 ----
     @PostMapping("/api/patients/{pid}/discharge-edu")
     public ApiResult<DischargeEdu> addDischarge(@PathVariable Long pid, @RequestBody DischargeEdu in) {
+        String role = AuthContext.require().getRole();
+        if (!"HEAD".equals(role) && !"DOCTOR".equals(role)) throw new BizException(403, "无权限：仅医护可记录出院宣教");
         Patient p = patientRepo.findById(pid).orElseThrow(() -> new BizException("患者不存在"));
         patientService.checkScope(p);
         return ApiResult.ok(eduService.addDischarge(pid, in));
