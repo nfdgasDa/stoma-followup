@@ -74,9 +74,10 @@ public class PatientService {
     public Map<String, Object> patientBind(String code, String phone) {
         BindCode c = bindCodeRepo.findByCode(code).orElse(null);
         if (c == null) throw new BizException(1001, "绑定码已失效，请联系医护人员重新获取");
-        if (Boolean.TRUE.equals(c.getUsed()) || c.getExpireAt().isBefore(LocalDateTime.now())) throw new BizException(1001, "绑定码已失效，请联系医护人员重新获取");
         Patient p = patientRepo.findById(c.getPatientId()).orElseThrow(() -> new BizException(1001, "绑定码已失效，请联系医护人员重新获取"));
+        // 已绑定患者重复扫码优先返回 1002，再判断绑定码是否已使用或过期
         if (bindingRepo.findFirstByPatientIdAndStatus(p.getId(), "ACTIVE").isPresent()) throw new BizException(1002, "已绑定，无需重复绑定");
+        if (Boolean.TRUE.equals(c.getUsed()) || c.getExpireAt().isBefore(LocalDateTime.now())) throw new BizException(1001, "绑定码已失效，请联系医护人员重新获取");
         String loginPhone = isBlank(phone) ? p.getPhone() : phone;
         if (!loginPhone.matches("^1[3-9]\\d{9}$")) throw new BizException("手机号格式不正确");
         SysUser u = userRepo.findByUsername(loginPhone).orElse(null);

@@ -1,5 +1,13 @@
 // 接口验收脚本公共工具：所有模块脚本复用
+import { execFileSync } from 'node:child_process'
+
 export const BASE = process.env.BASE || 'http://localhost:8080'
+const MYSQL = process.env.MYSQL_BIN || 'C:/Program Files/MySQL/MySQL Server 5.7/bin/mysql.exe'
+
+// 仅用于测试夹具（构造过期绑定码、清理验收数据），不参与业务逻辑
+export function sql(stmt) {
+  return execFileSync(MYSQL, ['-uroot', '-p123456', '-N', '-e', 'use stoma_followup; ' + stmt], { encoding: 'utf8' })
+}
 
 let pass = 0, fail = 0
 

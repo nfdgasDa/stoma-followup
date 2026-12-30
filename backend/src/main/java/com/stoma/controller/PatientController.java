@@ -19,12 +19,17 @@ public class PatientController {
     public PatientController(PatientService patientService, PatientRepo patientRepo, BindingRepo bindingRepo, SurgeryInfoRepo surgeryRepo, FollowupPlanRepo planRepo) {
         this.patientService = patientService; this.patientRepo = patientRepo; this.bindingRepo = bindingRepo; this.surgeryRepo = surgeryRepo; this.planRepo = planRepo;
     }
+    private void requireStaff() {
+        String r = AuthContext.require().getRole();
+        if (!"HEAD".equals(r) && !"DOCTOR".equals(r)) throw new com.stoma.common.BizException(403, "无权限：仅医护可操作");
+    }
     @GetMapping
     public ApiResult<List<Map<String, Object>>> list(@RequestParam(required = false) String keyword) {
+        requireStaff();
         return ApiResult.ok(patientService.list(keyword).stream().map(this::view).toList());
     }
     @PostMapping
-    public ApiResult<Map<String, Object>> create(@RequestBody Map<String, Object> body) { return ApiResult.ok(view(patientService.create(body))); }
+    public ApiResult<Map<String, Object>> create(@RequestBody Map<String, Object> body) { requireStaff(); return ApiResult.ok(view(patientService.create(body))); }
     @GetMapping("/{id}")
     public ApiResult<Map<String, Object>> detail(@PathVariable Long id) {
         Patient p = patientRepo.findById(id).orElseThrow(() -> new com.stoma.common.BizException("患者不存在"));
@@ -36,13 +41,14 @@ public class PatientController {
         return ApiResult.ok(m);
     }
     @PostMapping("/{id}/bind-code")
-    public ApiResult<Map<String, Object>> bindCode(@PathVariable Long id) { return ApiResult.ok(patientService.generateBindCode(id)); }
+    public ApiResult<Map<String, Object>> bindCode(@PathVariable Long id) { requireStaff(); return ApiResult.ok(patientService.generateBindCode(id)); }
     @PostMapping("/{id}/rebind")
     public ApiResult<Binding> rebind(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        requireStaff();
         return ApiResult.ok(patientService.rebind(id, Long.valueOf(String.valueOf(body.get("newDoctorId"))), body.get("reason") == null ? null : String.valueOf(body.get("reason"))));
     }
     @PutMapping("/{id}/surgery")
-    public ApiResult<SurgeryInfo> surgery(@PathVariable Long id, @RequestBody SurgeryInfo info) { return ApiResult.ok(patientService.saveSurgery(id, info)); }
+    public ApiResult<SurgeryInfo> surgery(@PathVariable Long id, @RequestBody SurgeryInfo info) { requireStaff(); return ApiResult.ok(patientService.saveSurgery(id, info)); }
     @GetMapping("/{id}/surgery")
     public ApiResult<SurgeryInfo> getSurgery(@PathVariable Long id) {
         Patient p = patientRepo.findById(id).orElseThrow(() -> new com.stoma.common.BizException("患者不存在"));
@@ -50,7 +56,7 @@ public class PatientController {
         return ApiResult.ok(surgeryRepo.findByPatientId(id).orElse(null));
     }
     @PostMapping("/{id}/plans/generate")
-    public ApiResult<List<FollowupPlan>> genPlans(@PathVariable Long id) { return ApiResult.ok(patientService.generatePlans(id)); }
+    public ApiResult<List<FollowupPlan>> genPlans(@PathVariable Long id) { requireStaff(); return ApiResult.ok(patientService.generatePlans(id)); }
     @GetMapping("/{id}/plans")
     public ApiResult<List<FollowupPlan>> plans(@PathVariable Long id) {
         Patient p = patientRepo.findById(id).orElseThrow(() -> new com.stoma.common.BizException("患者不存在"));
