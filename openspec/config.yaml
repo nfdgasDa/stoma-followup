@@ -26,11 +26,12 @@ context: |
 # Per-operation guidance (optional)
 # Add advisory guidance for how apply and archive work should be conducted.
 # This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+operations:
+  apply:
+    guidance:
+      - 每个模块变更必须先写对应的 e2e 验收脚本（e2e/module-XX-*.mjs），断言全部通过后才能勾选 tasks 并归档。
+      - 业务改动若影响接口响应字段或前端页面，需同步重新构建前端并重新打包后端，再重启服务验收。
+  archive:
+    guidance:
+      - 归档前运行 `npm run verify`（全量 10 个模块）或本模块脚本，在提交信息中注明通过断言数。
+      - 验收脚本必须可重复执行（清理上次残留数据），并在结束时清理本次夹具。

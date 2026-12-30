@@ -8,3 +8,7 @@ frontend/dist/
 .idea/
 *.iml
 .vscode/
+
+# root verify tooling
+node_modules/
+e2e/shots/

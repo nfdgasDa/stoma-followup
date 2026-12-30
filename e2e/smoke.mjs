@@ -1,10 +1,12 @@
 import puppeteer from 'puppeteer-core'
 import fs from 'fs'
+import { dirname, join } from 'path'
+import { fileURLToPath } from 'url'
 
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
-const BASE = 'http://localhost:8080'
-const outDir = 'C:/Users/q1525/WorkBuddy/spaces/2026_12_21_08-38-18/_e2e/shots'
-fs.mkdirSync(outDir, { recursive: true })
+const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+const BASE = process.env.BASE || 'http://localhost:8080'
+const outDir = process.env.SHOT_DIR || join(dirname(fileURLToPath(import.meta.url)), 'shots')
+if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true })
 
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new', args: ['--no-sandbox', '--window-size=1440,900'] })
 const page = await browser.newPage()
@@ -70,3 +72,4 @@ for (const [r, name] of [['patient/plans', '22-patient-plans'], ['patient/edu', 
 console.log('ERRORS:', errors.length)
 errors.slice(0, 30).forEach(e => console.log(e))
 await browser.close()
+process.exit(errors.length > 0 ? 1 : 0)

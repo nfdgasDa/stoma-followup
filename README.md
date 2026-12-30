@@ -96,11 +96,17 @@ cd frontend && npm install && npm run dev
 | 9 公益活动 | module-09-public-activity | `e2e/module-09-public-activity.mjs` | 24 |
 | 10 问卷与报告 | module-10-survey-report | `e2e/module-10-survey-report.mjs` | 26 |
 
-验收脚本依赖运行中的服务（`http://localhost:8080`）与本机 MySQL 客户端（`e2e/lib.mjs` 中路径可用 `MYSQL_BIN` 覆盖），仅用于构造过期/超时夹具与清理测试数据：
+验收脚本依赖运行中的服务（`http://localhost:8080`）与本机 MySQL 客户端（`e2e/lib.mjs` 中路径可用 `MYSQL_BIN` 覆盖），仅用于构造过期/超时夹具与清理测试数据。脚本均可重复执行（运行前后自动清理验收夹具）：
 
 ```bash
-node e2e/module-01-platform-admin.mjs   # 其余模块同理
+npm run verify                          # 顺序跑完 10 个模块并汇总（当前 239 断言）
+node e2e/module-01-platform-admin.mjs   # 单独跑某一个模块
+npm run verify:ui                       # 无头 Chrome 巡检医护端 10 页 + 患者端 8 页（需本机 Chrome 与 npm install）
 openspec validate --specs --strict      # 验证 10 个基线 spec
 ```
+
+`e2e/smoke.mjs` 截图输出到 `e2e/shots/`（已忽略提交），Chrome 路径可用 `CHROME` 环境变量覆盖，与 `run-all.mjs` 共用 `BASE`。
+
+`openspec/config.yaml` 的 `operations` 中已写入流程约束：每个模块先有验收脚本、断言全通过再勾选 `tasks` 并归档，归档前跑 `npm run verify` 并在提交信息注明断言数。
 
 模块化过程中发现并修复的问题：登录日志操作人缺失（`AuthContext` 未写入）、患者 token 可调用建档/绑定码/改绑/评估/出院宣教写接口、重复扫码绑定返回 1001 而非 1002、字典项删除缺少引用校验、工作台缺少待回复工单数、统计缺少满意度均分、问卷题目整体保存缺少事务（`@Transactional`）。

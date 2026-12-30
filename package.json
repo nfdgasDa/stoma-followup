@@ -1,0 +1,14 @@
+{
+  "name": "stoma-followup",
+  "private": true,
+  "version": "1.0.0",
+  "description": "造口术术后随访管理系统（重医附一院肠外科）",
+  "type": "module",
+  "scripts": {
+    "verify": "node e2e/run-all.mjs",
+    "verify:ui": "node e2e/smoke.mjs"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^26.3.0"
+  }
+}

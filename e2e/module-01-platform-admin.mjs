@@ -1,7 +1,15 @@
 // 模块一 platform-admin 验收脚本
-import { call, check, done, login } from './lib.mjs'
+import { call, check, done, login, sql } from './lib.mjs'
+
+// 清理上次运行残留，保证脚本可重复执行
+function cleanup() {
+  sql(`delete from sys_user where username like 'm01_staff%'`)
+  sql(`delete from sys_dict_item where label like '验收%'`)
+  sql(`delete from sys_operation_log where target like '%模块一验收%' or target like '%m01_staff%'`)
+}
 
 const ADMIN = { username: 'admin', password: '123456' }
+cleanup()
 const TEST_USER = 'm01_staff'
 const TEST_STAFF_NO = 'M01-STAFF-001'
 
@@ -115,4 +123,5 @@ check('按操作人与类型检索登录日志', (r.json?.data || []).some(l => 
 r = await call('DELETE', '/api/admin/logs/1', { token })
 check('操作日志不提供删除能力', r.status === 404 || r.status === 405, `status=${r.status}`)
 console.log(`\n测试数据: userId=${userId}, refDictId=${refDictId}, disabledDictId=${disabledDictId}`)
+cleanup()
 done()
