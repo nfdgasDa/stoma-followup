@@ -44,7 +44,7 @@ async function submit() {
 </script>
 <style scoped>
 .pl-wrap { min-height: 100%; background: linear-gradient(180deg, #2f9e79 0%, #5cc59b 38%, #f5f7fa 38%); }
-.pl-hero { padding: 44px 24px 26px; color: #fff; }
+.pl-hero { padding: calc(44px + env(safe-area-inset-top)) 24px 26px; color: #fff; }
 .pl-logo { width: 46px; height: 46px; border-radius: 12px; background: rgba(255,255,255,.22); display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; margin-bottom: 12px; }
 .pl-hero h2 { margin: 0 0 6px; font-size: 22px; }
 .pl-hero p { margin: 0; opacity: .9; font-size: 13px; }

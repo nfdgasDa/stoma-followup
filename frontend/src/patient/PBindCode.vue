@@ -114,7 +114,7 @@ onBeforeUnmount(stopTimers)
 </script>
 
 <style scoped>
-.bc-wrap { min-height: 100%; background: linear-gradient(180deg, #2f9e79 0%, #5cc59b 30%, #f5f7fa 30%); padding: 30px 16px; }
+.bc-wrap { min-height: 100%; background: linear-gradient(180deg, #2f9e79 0%, #5cc59b 30%, #f5f7fa 30%); padding: calc(30px + env(safe-area-inset-top)) 16px 30px; }
 .bc-card { max-width: 420px; margin: 0 auto; background: #fff; border-radius: 14px; padding: 24px 10px 20px; box-shadow: 0 8px 24px rgba(0, 0, 0, .08); text-align: center; }
 .bc-title { margin: 0 0 8px; font-size: 19px; color: #1f2d3d; }
 .bc-tip { margin: 8px 14px 16px; font-size: 12px; color: #909399; line-height: 1.7; }

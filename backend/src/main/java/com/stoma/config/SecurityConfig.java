@@ -28,7 +28,8 @@ public class SecurityConfig {
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a
                 .requestMatchers("/api/auth/login", "/api/patient/bind-code", "/api/patient/bind-status", "/api/health").permitAll()
-                .requestMatchers("/", "/index.html", "/favicon.ico", "/assets/**", "/staff/**", "/patient/**").permitAll()
+                .requestMatchers("/", "/index.html", "/favicon.ico", "/assets/**", "/staff/**", "/patient/**",
+                        "/manifest.webmanifest", "/sw.js", "/icons/**").permitAll()
                 .anyRequest().authenticated())
             .addFilterBefore(authFilter, UsernamePasswordAuthenticationFilter.class)
             .exceptionHandling(e -> e.authenticationEntryPoint((req, res, ex) -> {

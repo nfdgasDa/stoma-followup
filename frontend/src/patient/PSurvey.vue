@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div class="p-top">
     <van-nav-bar title="满意度问卷" left-arrow @click-left="$router.back()" />
     <van-loading v-if="loading" class="loading" />
     <template v-else>

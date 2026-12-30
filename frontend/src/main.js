@@ -6,6 +6,7 @@ import Vant from 'vant'
 import 'vant/lib/index.css'
 import App from './App.vue'
 import router from './router'
+import { initPwa } from './pwa'
 import './style.css'
 
 const app = createApp(App)
@@ -18,3 +19,5 @@ window.__onUnauthorized = (sc) => {
   if (sc === 'patient') router.replace('/patient/login')
   else router.replace('/staff/login')
 }
+
+initPwa()

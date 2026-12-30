@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div class="p-top">
     <van-nav-bar title="宣教详情" left-arrow @click-left="$router.back()" />
     <div v-if="article" class="detail">
       <h2>{{ article.title }}</h2>

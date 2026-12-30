@@ -1,0 +1,17 @@
+{
+  "name": "造口随访",
+  "short_name": "造口随访",
+  "description": "造口术后随访：随访计划、量表自评、健康宣教、在线咨询",
+  "lang": "zh-CN",
+  "start_url": "/patient",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#2f9e79",
+  "background_color": "#f5f7fa",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

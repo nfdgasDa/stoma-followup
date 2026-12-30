@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div class="p-top">
     <van-nav-bar title="公益活动" left-arrow @click-left="$router.back()" />
     <div v-if="loaded && list.length === 0"><van-empty description="暂无进行中的公益活动" /></div>
     <div v-for="it in list" :key="it.activity.id" class="act-card">

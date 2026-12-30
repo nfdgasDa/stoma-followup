@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div class="p-top">
     <van-nav-bar title="随访详情" left-arrow @click-left="$router.back()" />
     <div v-if="plan" class="content">
       <div class="head">

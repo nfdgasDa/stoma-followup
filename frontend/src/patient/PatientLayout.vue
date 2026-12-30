@@ -1,5 +1,8 @@
 <template>
   <div class="p-shell">
+    <div v-if="pwa.offline" class="p-offline">
+      <van-icon name="warning-o" /> 当前网络不可用，已显示缓存内容
+    </div>
     <div class="p-body">
       <router-view />
     </div>
@@ -12,9 +15,25 @@
     </van-tabbar>
   </div>
 </template>
-<script setup></script>
+<script setup>
+import { pwa } from '../pwa'
+</script>
 <style scoped>
 .p-shell { max-width: 480px; margin: 0 auto; min-height: 100%; background: #f5f7fa; position: relative; }
-.p-body { padding-bottom: 62px; min-height: 100vh; }
-.p-tabbar { max-width: 480px; left: 50%; transform: translateX(-50%); }
+.p-body {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: calc(62px + env(safe-area-inset-bottom));
+  min-height: 100vh;
+}
+.p-offline {
+  position: fixed; top: 0; left: 50%; transform: translateX(-50%);
+  width: 100%; max-width: 480px; z-index: 300;
+  background: #fff7e6; color: #b88230; font-size: 12px;
+  padding: 6px 12px; text-align: center; border-bottom: 1px solid #ffe7ba;
+}
+.p-tabbar {
+  max-width: 480px; left: 50%; transform: translateX(-50%);
+  padding-bottom: env(safe-area-inset-bottom);
+  height: auto;
+}
 </style>
