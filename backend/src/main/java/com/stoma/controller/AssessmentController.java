@@ -23,6 +23,9 @@ public class AssessmentController {
     }
     @PostMapping("/api/patients/{pid}/assessments")
     public ApiResult<Assessment> create(@PathVariable Long pid, @RequestBody Assessment in) {
+        SysUser operator = AuthContext.require();
+        if (!"HEAD".equals(operator.getRole()) && !"DOCTOR".equals(operator.getRole()))
+            throw new BizException(403, "无权限：仅医护可录入出院前评估");
         Patient p = patientRepo.findById(pid).orElseThrow(() -> new BizException("患者不存在"));
         patientService.checkScope(p);
         if (isBlank(in.getDimLocal()) || isBlank(in.getDimSelfCare()) || isBlank(in.getDimKnowledge()) || isBlank(in.getDimPsycho()))
