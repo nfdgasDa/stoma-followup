@@ -1,0 +1,36 @@
+schema: spec-driven
+
+context: |
+  Language: 中文
+  All artifacts must be written in 中文.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  # 项目背景（供提案、设计与任务拆解参考）
+  项目：重医附一院肠外科造口术术后随访系统（学号 249970626，软件工程课程实践）。
+  三端：管理端 / 医护端（Vue 3.4 + Element Plus）、患者端 H5（Vue 3.4 + Vant）；后端 Spring Boot 3.2 + JDK 17 + Maven 3.9；数据库 MySQL 8.0；AI 为通义千问（无 API Key 时走 Mock）。
+  随访主线：以出院日 D0 为基准固定 5 个时点（D0、D0+7、D0+30、D0+90、D0+180），时点不按病种配置。
+  基线 specs：openspec/specs/ 下 10 个 capability，对应《需求规格说明书》全部 41 项 FR（FR-ADM/ORG/BIND/MED/PLAN/FOLLOW/SCALE/EDU/AI/HUMAN/SURVEY/REPORT/ACT/DASH）。
+  其他基线文档：需求规格说明书、业务对象与业务流程分析、架构和系统设计（36 张表、接口 IF-01～IF-65）、系统设计说明书、界面设计说明（45 屏原型 P-00～P-44）。
+  边界：不做 HIS/EMR 对接、原生 App 与小程序、在线支付；不采集身份证号、住址、医保卡号；仅用自造数据。
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing

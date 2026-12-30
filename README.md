@@ -1,33 +1,80 @@
-# 重医附一院肠外科造口术术后随访系统
+# 造口术后随访管理系统（stoma-followup）
 
-软件工程课程实践 · 个人项目（课次 1 测试提交）
+面向肠造口术后患者的随访管理系统：院内医护工作台（Element Plus）+ 患者 H5（Vant），覆盖 OpenSpec 中 10 个 capability 的全部需求。
 
-- 学号：249970626
-- 姓名：彭智鑫
-- 班级：24软工开发5班
-- 仓库：https://github.com/nfdgasDa/stoma-followup
+## 技术栈
 
-## 一句话范围
+| 层 | 选型 |
+|---|---|
+| 后端 | Spring Boot 3.2.5（Java 17）、Spring Data JPA、Spring Security（无状态 Token）、MySQL 5.7 |
+| 前端 | Vue 3 + Vite 5 + Vue Router + Element Plus 2.7（医护端）+ Vant 4（患者 H5） |
+| 规范 | OpenSpec 2.4.2，`openspec/specs/*` 共 10 个 capability |
 
-做：覆盖“绑定—评估—医疗信息—宣教—计划—随访—咨询—活动—满意度与报告”九环节的管理端 / 医护端 / 患者三端随访闭环。
+## 目录
 
-不做：HIS/EMR 接口对接、原生 App 与小程序、在线支付。
+```
+stoma-followup/
+├─ backend/                  Spring Boot 服务（8080）
+│  ├─ src/main/java/com/stoma/{common,config,entity,repo,service,controller}
+│  └─ src/main/resources/static/   前端构建产物（随 jar 一起发布，单端口访问）
+├─ frontend/                 Vue 3 源码（开发端口 5173，/api 代理到 8080）
+│  └─ src/{staff,patient}    医护端 12 页 / 患者端 10 页
+└─ openspec/                 规范与变更
+```
 
-## 技术栈（计划）
+## 启动
 
-- 后端：Spring Boot 3.2 + JDK 17 + Maven 3.9
-- 前端：Vue 3.4 + Element Plus（管理端 / 医护端）、Vue 3.4 + Vant（患者 H5）
-- 数据库：MySQL 8.0
-- AI：大模型 API（无 Key 时使用 Mock 方案）
+```bash
+# 1) 数据库（本机 MySQL 5.7，root/123456）
+mysql -uroot -p123456 -e "CREATE DATABASE IF NOT EXISTS stoma_followup DEFAULT CHARACTER SET utf8mb4;"
 
-## 数据与安全
+# 2) 后端（首次会自动建表并初始化医院/科室/账号/字典/量表/知识库/问卷）
+cd backend
+mvn -DskipTests package
+java -jar target/stoma-followup-backend-1.0.0.jar
 
-- 仅使用自造数据，禁止导入真实患者姓名、手机号、住院号、病历。
-- 数据库连接串、API Key 只放本地配置文件，不提交仓库。
-- 演示截图中的手机号、姓名一律打码或使用假数据。
+# 3) 前端（已并入 jar 的 static，可直接访问；如需改前端热更新再用 dev）
+cd frontend && npm install && npm run dev
+# 改完前端后重新构建并覆盖静态资源：
+# npm run build && cp -r dist/* ../backend/src/main/resources/static/
+```
 
-## AI 工具使用说明
+浏览器访问：<http://localhost:8080/>（医护端 <http://localhost:8080/staff/login>，患者端 <http://localhost:8080/patient/login>）
 
-使用 AI 编码助手生成项目脚手架、样板代码与模拟测试数据；需求分析、ER 图、核心业务逻辑与测试用例自行完成。
+## 演示账号
 
-> 当前为课次 1 的测试提交，后续按课次迭代补充代码与文档。
+| 角色 | 账号 | 密码 | 说明 |
+|---|---|---|---|
+| 科室负责人 | admin | 123456 | 全部管理权限 |
+| 医护 | doctor1 | 123456 | 仅看本人主管患者 |
+| 患者 | 13800001111 | 123456 | 张三（已绑定，主管 doctor1） |
+| 患者 | 13800003333 | 123456 | 王五（已绑定，D7 为网络随访，可演示自填） |
+
+> 新患者流程：医护端「患者管理」建档 → 详情中「生成绑定码」→ 患者端用手机号在绑定接口绑定（`POST /api/patient/bind`，参数 code、phone）后生成患者账号，初始密码 123456。
+
+## 模块与接口概览
+
+| capability | 入口 |
+|---|---|
+| platform-admin | `/api/auth/*`、`/api/admin/{users,hospitals,departments,dicts,logs}` |
+| patient-bind | `/api/patients`、`/api/patients/{id}/bind-code|rebind`、`/api/patient/bind` |
+| pre-discharge-assessment | `/api/patients/{id}/assessments` |
+| surgery-info | `/api/patients/{id}/surgery` |
+| followup-plan | `/api/patients/{id}/plans[/generate]`、`/api/followups/*` |
+| followup-execution | `/api/scales`、`/api/followups/{id}/record|remind|adjust`、`/api/warnings`、`/api/dashboard/*`、`/api/patient/plans/*` |
+| health-education | `/api/edu/articles`、`/api/patient/edu/articles`、`/api/patients/{id}/discharge-edu` |
+| home-consultation | `/api/ai/{config,knowledge,qa-records}`、`/api/patient/ai/ask`、`/api/tickets`、`/api/patient/tickets` |
+| public-activity | `/api/activities`、`/api/patient/activities` |
+| survey-report | `/api/survey/*`、`/api/patient/survey`、`/api/reports/patient/{id}`、`/api/patient/reports` |
+
+## 关键业务规则
+
+- 随访计划：出院日为 D0，自动生成 D0/D7/D30/D90/D180 五条，重复生成被拒绝；过期未访按天数转「逾期/失访风险」。
+- 量表：5 份量表按时点自动匹配；掌握率 ≥80% 良好、≥60% 一般、<60% 需强化；掌握率 <60% 或命中预警选项自动生成预警。
+- 访前评估：四维度必填，硬性指标「独立完成 1 次造口袋更换」不达标时只能「暂缓出院」且原因、复评日期必填。
+- AI 咨询：先急症词匹配（不调用模型，提示立即就医并引导人工），再按 2-gram 相似度检索已发布知识，Mock 开关或无 API Key 时返回预置应答；记录不含患者身份。
+- 人工工单：急症 2 小时、普通 24 工作小时（8:00–18:00，跳过周末与 2027-01-01 元旦）为响应时限，超时自动置 TIMEOUT 并记日志。
+- 宣教：仅 PUBLISHED 对患者可见，置顶全局最多 1 篇，患者已读幂等记录。
+- 公益活动：名额满自动置 CLOSED 并提示「名额已满」，活动前 1 天起可导出 CSV（手机号中间 4 位脱敏，导出记日志）。
+- 满意度：仅 D180 随访完成后可推送，提交后不可修改，提醒仅 1 次。
+- 康复报告：含 5 次随访按时完成率、量表总分与维度趋势、预警次数、满意度均分，缺数据标注「数据不足」，附免责声明，越权访问 403 并记日志。

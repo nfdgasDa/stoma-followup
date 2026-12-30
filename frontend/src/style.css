@@ -1,0 +1,19 @@
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; margin: 0; }
+body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif; background: #f5f7fa; color: #1f2d3d; }
+.page { padding: 16px 20px; }
+.page-title { font-size: 18px; font-weight: 600; margin: 0 0 14px; }
+.card { background: #fff; border-radius: 8px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
+.muted { color: #909399; font-size: 12px; }
+.flex { display: flex; align-items: center; }
+.gap8 { gap: 8px; }
+.gap12 { gap: 12px; }
+.grow { flex: 1; }
+.mt12 { margin-top: 12px; }
+.mb12 { margin-bottom: 12px; }
+.mono { font-family: Consolas, Menlo, monospace; }
+.report-block { margin-bottom: 16px; }
+.report-block h4 { margin: 0 0 8px; font-size: 14px; color: #303133; }
+.chart-bar { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 12px; }
+.chart-bar .track { flex: 1; background: #f0f2f5; border-radius: 3px; height: 10px; overflow: hidden; }
+.chart-bar .fill { height: 100%; background: #409eff; border-radius: 3px; }

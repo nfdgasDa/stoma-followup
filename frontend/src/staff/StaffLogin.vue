@@ -1,0 +1,48 @@
+<template>
+  <div class="login-wrap">
+    <div class="login-box">
+      <h2>造口术后随访管理系统</h2>
+      <p class="muted">医护 / 科室负责人端</p>
+      <el-form @submit.prevent="submit" label-position="top">
+        <el-form-item label="账号">
+          <el-input v-model="form.username" placeholder="如 admin / doctor1" size="large" />
+        </el-form-item>
+        <el-form-item label="密码">
+          <el-input v-model="form.password" type="password" show-password placeholder="初始密码 123456" size="large" @keyup.enter="submit" />
+        </el-form-item>
+        <el-button type="primary" size="large" style="width:100%" :loading="loading" @click="submit">登录</el-button>
+      </el-form>
+      <div class="muted mt12">演示账号：admin / 123456（科室负责人），doctor1 / 123456（医护）</div>
+      <div class="mt12"><el-link type="primary" @click="$router.push('/patient/login')">我是患者，前往患者端 →</el-link></div>
+    </div>
+  </div>
+</template>
+<script setup>
+import { reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { post, setScope } from '../api'
+import { ElMessage } from 'element-plus'
+
+const router = useRouter()
+const form = reactive({ username: 'admin', password: '123456' })
+const loading = ref(false)
+setScope('staff')
+async function submit() {
+  if (!form.username || !form.password) return ElMessage.warning('请输入账号和密码')
+  loading.value = true
+  try {
+    const data = await post('/api/auth/login', form, 'staff')
+    localStorage.setItem('token_staff', data.token)
+    localStorage.setItem('user_staff', JSON.stringify(data.user))
+    if (data.user.role === 'PATIENT') { ElMessage.warning('患者账号请从患者端登录'); return }
+    ElMessage.success('登录成功')
+    router.replace('/staff')
+  } catch (e) { ElMessage.error(e.message) } finally { loading.value = false }
+}
+</script>
+<style scoped>
+.login-wrap { min-height: 100%; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #e8f2ff, #f5f7fa); }
+.login-box { width: 380px; background: #fff; padding: 32px 30px; border-radius: 12px; box-shadow: 0 8px 30px rgba(64,158,255,.12); }
+.login-box h2 { margin: 0 0 4px; font-size: 20px; text-align: center; }
+.login-box > p { text-align: center; margin: 0 0 18px; }
+</style>

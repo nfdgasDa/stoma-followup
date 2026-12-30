@@ -1,0 +1,53 @@
+<template>
+  <div class="pl-wrap">
+    <div class="pl-hero">
+      <div class="pl-logo">造</div>
+      <h2>造口术后随访</h2>
+      <p>居家护理 · 随访评估 · 健康宣教 · 在线咨询</p>
+    </div>
+    <div class="pl-form">
+      <van-field v-model="form.username" label="手机号" placeholder="请输入绑定时的手机号" maxlength="11" clearable />
+      <van-field v-model="form.password" type="password" label="密码" placeholder="初始密码 123456" />
+      <div style="padding: 16px">
+        <van-button type="primary" block round :loading="loading" @click="submit">登录</van-button>
+      </div>
+      <div class="pl-tip">
+        <p>首次使用？请让医护人员在系统中生成绑定码，绑定后手机号即为登录账号，初始密码 123456。</p>
+        <p>已被绑定但未设置密码？请联系医护人员或到院后重新获取绑定码。</p>
+        <p><a @click="$router.push('/staff/login')">医护 / 科室负责人登录 →</a></p>
+      </div>
+    </div>
+  </div>
+</template>
+<script setup>
+import { reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { post, setScope } from '../api'
+import { showToast } from 'vant'
+
+const router = useRouter()
+const form = reactive({ username: '', password: '' })
+const loading = ref(false)
+setScope('patient')
+async function submit() {
+  if (!form.username || !form.password) return showToast('请输入手机号和密码')
+  loading.value = true
+  try {
+    const data = await post('/api/auth/login', form, 'patient')
+    if (data.user.role !== 'PATIENT') { showToast('该账号不是患者账号，请从医护端登录'); return }
+    localStorage.setItem('token_patient', data.token)
+    localStorage.setItem('user_patient', JSON.stringify(data.user))
+    router.replace('/patient')
+  } catch (e) { showToast(e.message) } finally { loading.value = false }
+}
+</script>
+<style scoped>
+.pl-wrap { min-height: 100%; background: linear-gradient(180deg, #2f9e79 0%, #5cc59b 38%, #f5f7fa 38%); }
+.pl-hero { padding: 44px 24px 26px; color: #fff; }
+.pl-logo { width: 46px; height: 46px; border-radius: 12px; background: rgba(255,255,255,.22); display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; margin-bottom: 12px; }
+.pl-hero h2 { margin: 0 0 6px; font-size: 22px; }
+.pl-hero p { margin: 0; opacity: .9; font-size: 13px; }
+.pl-form { background: #fff; margin: 0 16px; border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.06); padding: 10px 0 4px; }
+.pl-tip { padding: 4px 16px 18px; font-size: 12px; color: #909399; line-height: 1.7; }
+.pl-tip a { color: #1989fa; }
+</style>
