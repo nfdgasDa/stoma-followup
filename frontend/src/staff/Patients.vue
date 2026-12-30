@@ -281,4 +281,7 @@ onMounted(load)
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; }
 .code-box { background: #ecf5ff; border: 1px dashed #a0cfff; border-radius: 6px; padding: 6px 12px; font-size: 13px; }
 .code-box b { font-size: 18px; color: #409eff; letter-spacing: 2px; }
+@media (max-width: 768px) {
+  .grid2 { grid-template-columns: 1fr; }
+}
 </style>

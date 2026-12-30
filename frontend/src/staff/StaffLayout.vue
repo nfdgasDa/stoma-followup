@@ -1,41 +1,66 @@
 <template>
-  <el-container class="layout">
-    <el-aside width="206px" class="aside">
-      <div class="brand">
-        <div class="logo">造</div>
-        <div>
-          <div class="name">造口随访管理</div>
-          <div class="sub">医护工作台</div>
+  <div class="layout-root">
+    <!-- 桌面端 -->
+    <el-container v-if="!isMobile" class="layout">
+      <el-aside width="206px" class="aside">
+        <div class="brand">
+          <div class="logo">造</div>
+          <div>
+            <div class="name">造口随访管理</div>
+            <div class="sub">医护工作台</div>
+          </div>
         </div>
-      </div>
-      <el-menu :default-active="$route.path" router class="menu" background-color="#1f2d3d" text-color="#c0c8d2" active-text-color="#ffffff">
-        <el-menu-item index="/staff"><span>工作台</span></el-menu-item>
-        <el-menu-item index="/staff/patients"><span>患者管理</span></el-menu-item>
-        <el-menu-item index="/staff/bind"><span>扫码绑定</span></el-menu-item>
-        <el-menu-item index="/staff/followups"><span>随访执行</span></el-menu-item>
-        <el-menu-item index="/staff/warnings"><span>预警处理</span></el-menu-item>
-        <el-menu-item index="/staff/scales"><span>随访量表</span></el-menu-item>
-        <el-menu-item index="/staff/edu"><span>健康宣教</span></el-menu-item>
-        <el-menu-item index="/staff/tickets"><span>人工咨询工单</span></el-menu-item>
-        <el-menu-item v-if="isHead" index="/staff/ai"><span>AI 知识库与配置</span></el-menu-item>
-        <el-menu-item index="/staff/activities"><span>公益活动</span></el-menu-item>
-        <el-menu-item index="/staff/survey"><span>满意度与报告</span></el-menu-item>
-        <el-menu-item v-if="isHead" index="/staff/system"><span>系统管理</span></el-menu-item>
-      </el-menu>
-    </el-aside>
-    <el-container>
-      <el-header class="header">
-        <div class="grow muted">{{ roleLabel }} · {{ user.realName }}</div>
-        <el-button size="small" @click="pwdVisible = true">修改密码</el-button>
-        <el-button size="small" type="danger" plain @click="logout">退出</el-button>
-      </el-header>
-      <el-main class="main">
-        <router-view />
-      </el-main>
+        <el-menu :default-active="$route.path" router class="menu" background-color="#1f2d3d" text-color="#c0c8d2" active-text-color="#ffffff">
+          <el-menu-item v-for="m in visibleMenus" :key="m.path" :index="m.path"><span>{{ m.label }}</span></el-menu-item>
+        </el-menu>
+      </el-aside>
+      <el-container class="inner">
+        <el-header class="header">
+          <div class="grow muted">{{ roleLabel }} · {{ user.realName }}</div>
+          <el-button size="small" type="primary" plain @click="router.push('/staff/bind')">扫码绑定</el-button>
+          <el-button size="small" @click="pwdVisible = true">修改密码</el-button>
+          <el-button size="small" type="danger" plain @click="logout">退出</el-button>
+        </el-header>
+        <el-main class="main">
+          <router-view />
+        </el-main>
+      </el-container>
     </el-container>
 
-    <el-dialog v-model="pwdVisible" title="修改密码" width="380px">
-      <el-form label-width="80px">
+    <!-- 移动端 -->
+    <div v-else class="m-layout">
+      <header class="header m-header">
+        <button class="hamburger" aria-label="打开菜单" @click="drawer = true">
+          <span></span><span></span><span></span>
+        </button>
+        <div class="m-title">造口随访工作台</div>
+        <el-button size="small" type="primary" @click="router.push('/staff/bind')">扫码</el-button>
+        <el-button size="small" plain @click="logout">退出</el-button>
+      </header>
+      <main class="main m-main">
+        <router-view />
+      </main>
+      <el-drawer v-model="drawer" direction="ltr" size="228px" :with-header="false" class="menu-drawer">
+        <div class="drawer-aside">
+          <div class="brand">
+            <div class="logo">造</div>
+            <div>
+              <div class="name">造口随访管理</div>
+              <div class="sub">{{ roleLabel }} · {{ user.realName }}</div>
+            </div>
+          </div>
+          <el-menu :default-active="$route.path" router class="menu" background-color="#1f2d3d" text-color="#c0c8d2" active-text-color="#ffffff" @select="drawer = false">
+            <el-menu-item v-for="m in visibleMenus" :key="m.path" :index="m.path"><span>{{ m.label }}</span></el-menu-item>
+          </el-menu>
+          <div class="drawer-foot">
+            <el-button class="drawer-btn" @click="drawer = false; pwdVisible = true">修改密码</el-button>
+          </div>
+        </div>
+      </el-drawer>
+    </div>
+
+    <el-dialog v-model="pwdVisible" title="修改密码" :width="isMobile ? '90%' : '380px'">
+      <el-form label-position="top" @submit.prevent>
         <el-form-item label="原密码"><el-input v-model="pwd.oldPassword" type="password" show-password /></el-form-item>
         <el-form-item label="新密码"><el-input v-model="pwd.newPassword" type="password" show-password /></el-form-item>
       </el-form>
@@ -44,10 +69,10 @@
         <el-button type="primary" @click="changePwd">保存</el-button>
       </template>
     </el-dialog>
-  </el-container>
+  </div>
 </template>
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { post } from '../api'
 import { ElMessage } from 'element-plus'
@@ -56,6 +81,41 @@ const router = useRouter()
 const user = JSON.parse(localStorage.getItem('user_staff') || '{}')
 const roleLabel = computed(() => user.role === 'HEAD' ? '科室负责人' : '医护')
 const isHead = user.role === 'HEAD'
+
+const menus = [
+  { path: '/staff', label: '工作台' },
+  { path: '/staff/patients', label: '患者管理' },
+  { path: '/staff/bind', label: '扫码绑定' },
+  { path: '/staff/followups', label: '随访执行' },
+  { path: '/staff/warnings', label: '预警处理' },
+  { path: '/staff/scales', label: '随访量表' },
+  { path: '/staff/edu', label: '健康宣教' },
+  { path: '/staff/tickets', label: '人工咨询工单' },
+  { path: '/staff/ai', label: 'AI 知识库与配置', headOnly: true },
+  { path: '/staff/activities', label: '公益活动' },
+  { path: '/staff/survey', label: '满意度与报告' },
+  { path: '/staff/system', label: '系统管理', headOnly: true }
+]
+const visibleMenus = computed(() => menus.filter(m => !m.headOnly || isHead))
+
+// 窄屏判定：<768px 走移动端布局
+const MQ = '(max-width: 768px)'
+const isMobile = ref(typeof window !== 'undefined' ? window.matchMedia(MQ).matches : false)
+let mql = null
+const onMqChange = (e) => { isMobile.value = e.matches }
+onMounted(() => {
+  mql = window.matchMedia(MQ)
+  isMobile.value = mql.matches
+  if (mql.addEventListener) mql.addEventListener('change', onMqChange)
+  else mql.addListener(onMqChange)
+})
+onUnmounted(() => {
+  if (!mql) return
+  if (mql.removeEventListener) mql.removeEventListener('change', onMqChange)
+  else mql.removeListener(onMqChange)
+})
+
+const drawer = ref(false)
 const pwdVisible = ref(false)
 const pwd = reactive({ oldPassword: '', newPassword: '' })
 
@@ -75,7 +135,9 @@ async function logout() {
 }
 </script>
 <style scoped>
+.layout-root { height: 100%; }
 .layout { height: 100%; }
+.inner { min-width: 0; }
 .aside { background: #1f2d3d; color: #fff; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 16px 14px; }
 .logo { width: 34px; height: 34px; border-radius: 8px; background: #409eff; display: flex; align-items: center; justify-content: center; font-weight: 700; }
@@ -86,4 +148,18 @@ async function logout() {
 .menu .el-menu-item.is-active { background: #409eff !important; }
 .header { display: flex; align-items: center; gap: 10px; background: #fff; border-bottom: 1px solid #ebeef5; height: 52px; }
 .main { padding: 0; overflow: auto; }
+
+/* 移动端 */
+.m-layout { height: 100%; display: flex; flex-direction: column; }
+.m-header { height: 48px; padding: 0 10px; gap: 8px; flex-shrink: 0; }
+.m-header .m-title { flex: 1; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-header :deep(.el-button + .el-button) { margin-left: 0; }
+.m-header :deep(.el-button) { padding: 6px 10px; }
+.hamburger { width: 34px; height: 34px; padding: 7px 6px; border: none; background: transparent; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; flex-shrink: 0; }
+.hamburger span { display: block; height: 2px; border-radius: 2px; background: #303133; }
+.m-main { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding-bottom: env(safe-area-inset-bottom, 0); }
+.drawer-aside { display: flex; flex-direction: column; height: 100%; background: #1f2d3d; }
+.drawer-aside .menu { flex: 1; overflow-y: auto; }
+.drawer-foot { padding: 12px; border-top: 1px solid rgba(255, 255, 255, .08); }
+.drawer-btn { width: 100%; }
 </style>

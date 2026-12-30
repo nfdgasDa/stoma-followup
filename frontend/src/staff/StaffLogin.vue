@@ -47,4 +47,8 @@ async function submit() {
 .login-box { width: 380px; background: #fff; padding: 32px 30px; border-radius: 12px; box-shadow: 0 8px 30px rgba(64,158,255,.12); }
 .login-box h2 { margin: 0 0 4px; font-size: 20px; text-align: center; }
 .login-box > p { text-align: center; margin: 0 0 18px; }
+@media (max-width: 768px) {
+  .login-wrap { padding: 16px; }
+  .login-box { width: 100%; max-width: 380px; padding: 24px 20px; }
+}
 </style>

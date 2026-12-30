@@ -94,4 +94,12 @@ onMounted(() => { load(); loadStats() })
 .kpi { background: #f7f9fc; border-radius: 6px; padding: 14px; text-align: center; }
 .kpi b { display: block; font-size: 22px; }
 .kpi span { color: #909399; font-size: 12px; }
+@media (max-width: 768px) {
+  .stat-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .stat { padding: 14px 6px; }
+  .stat .num { font-size: 22px; }
+  .kpi-row { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .kpi { padding: 10px 6px; }
+  .kpi b { font-size: 18px; }
+}
 </style>

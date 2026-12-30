@@ -17,3 +17,33 @@ body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Helvetica 
 .chart-bar { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 12px; }
 .chart-bar .track { flex: 1; background: #f0f2f5; border-radius: 3px; height: 10px; overflow: hidden; }
 .chart-bar .fill { height: 100%; background: #409eff; border-radius: 3px; }
+
+/* ===== 医护端移动端适配（≤768px） ===== */
+.menu-drawer .el-drawer__body { padding: 0; }
+@media (max-width: 768px) {
+  .page { padding: 12px; }
+  .page-title { font-size: 16px; margin-bottom: 10px; }
+  .card { padding: 12px; }
+  .flex { flex-wrap: wrap; }
+
+  /* 弹窗、消息框、右侧抽屉不超出视口 */
+  .el-dialog { width: 94vw !important; margin-top: 3vh !important; }
+  .el-message-box { width: 90vw !important; max-width: 90vw; }
+  .el-drawer.rtl { width: 94vw !important; }
+
+  /* 表单项纵向排列：标签置顶、输入占满一行 */
+  .el-form-item { flex-direction: column; align-items: stretch; }
+  .el-form-item__label { width: auto !important; justify-content: flex-start !important; text-align: left; height: auto; margin-bottom: 4px; line-height: 1.4; }
+  .el-form-item__content { margin-left: 0 !important; }
+  .el-form-item__content > .el-input,
+  .el-form-item__content > .el-select,
+  .el-form-item__content > .el-date-editor { width: 100%; }
+
+  /* 日期区间选择器占满一行，不撑破容器 */
+  .el-date-editor--daterange.el-input__wrapper { width: 100% !important; }
+  .el-radio-group { flex-wrap: wrap; row-gap: 4px; }
+
+  /* 表格在自身容器内横向滚动 */
+  .el-table { max-width: 100%; }
+  .el-tabs__content { overflow: visible; }
+}

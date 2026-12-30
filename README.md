@@ -50,8 +50,8 @@ cd frontend && npm install && npm run dev
 | 患者 | 13800001111 | 123456 | 张三（已绑定，主管 doctor1） |
 | 患者 | 13800003333 | 123456 | 王五（已绑定，D7 为网络随访，可演示自填） |
 
-> 新患者流程：医护端「患者管理」建档 → 患者在患者端 `/patient/bind-code` 输入手机号＋住院号生成绑定码（二维码＋6 位数字码，24 小时有效）→ 医生/护士用手机扫码打开 `/staff/bind?code=XXXXXX`（或在「扫码绑定」页输入 6 位码）→ 预览患者信息并确认绑定。绑定后患者与扫码医生一对一绑定，手机号即登录账号、初始密码 123456。
-> 手机扫码需将 `APP_BASE_URL` 设为局域网/公网可访问地址（默认 `http://localhost:8080`），例如 `APP_BASE_URL=http://192.168.1.10:8080`。
+> 新患者流程：医护端「患者管理」建档 → 患者在患者端 `/patient/bind-code` 输入手机号＋住院号生成绑定码（二维码＋6 位数字码，24 小时有效）→ 医生/护士用手机扫码打开 `/staff/bind?code=XXXXXX`（或在「扫码绑定」页点“扫一扫患者二维码”直接调用摄像头识别，或手动输入 6 位码）→ 预览患者信息并确认绑定。绑定后患者与扫码医生一对一绑定，手机号即登录账号、初始密码 123456。
+> 手机扫码需将 `APP_BASE_URL` 设为局域网/公网可访问地址（默认 `http://localhost:8080`），例如 `APP_BASE_URL=http://192.168.1.10:8080`。医护端已做移动端适配（窄屏 <768px 侧边栏收为抽屉菜单、弹窗/抽屉/表单自适应）；页面内“扫一扫”调用摄像头需 HTTPS 或 localhost，HTTP 局域网环境下会提示改用系统相机扫码或手动输入 6 位码。
 
 ## 模块与接口概览
 
@@ -82,7 +82,7 @@ cd frontend && npm install && npm run dev
 
 ## OpenSpec 模块化开发记录
 
-10 个 capability 按模块顺序逐个走完 OpenSpec 流程：`openspec new change` → `proposal.md` → `specs/<capability>/spec.md`（delta）→ `design.md` → `tasks.md` → `openspec validate --strict` → 实现并运行接口验收脚本 → `openspec archive`。归档记录位于 `openspec/changes/archive/2026-12-30-module-01…11-*`（其中 module-11 为绑定流程变更：改为患者端生成绑定码、医生扫码确认一对一绑定）。
+10 个 capability 按模块顺序逐个走完 OpenSpec 流程：`openspec new change` → `proposal.md` → `specs/<capability>/spec.md`（delta）→ `design.md` → `tasks.md` → `openspec validate --strict` → 实现并运行验收脚本 → `openspec archive`。归档记录位于 `openspec/changes/archive/2026-12-30-module-01…12-*`（module-11 为绑定流程变更：患者端生成绑定码、医生扫码确认一对一绑定；module-12 新增 `staff-mobile` 能力：医护端移动端适配与页面内扫一扫）。
 
 | 模块 | change | 验收脚本 | 断言数 |
 |---|---|---|---|
@@ -97,17 +97,18 @@ cd frontend && npm install && npm run dev
 | 9 公益活动 | module-09-public-activity | `e2e/module-09-public-activity.mjs` | 24 |
 | 10 问卷与报告 | module-10-survey-report | `e2e/module-10-survey-report.mjs` | 26 |
 | 11 患者生成码/医护扫码绑定 | module-11-patient-bind-qr | `e2e/module-11-patient-bind-qr.mjs` | 22 |
+| 12 医护端移动适配与扫码 | module-12-staff-mobile | `e2e/module-12-staff-mobile.mjs` | 30 |
 
-验收脚本依赖运行中的服务（`http://localhost:8080`）与本机 MySQL 客户端（`e2e/lib.mjs` 中路径可用 `MYSQL_BIN` 覆盖），仅用于构造过期/超时夹具与清理测试数据。脚本均可重复执行（运行前后自动清理验收夹具）：
+验收脚本依赖运行中的服务（`http://localhost:8080`）与本机 MySQL 客户端（`e2e/lib.mjs` 中路径可用 `MYSQL_BIN` 覆盖），仅用于构造过期/超时夹具与清理测试数据；module-12 为无头浏览器验收（390×844 移动视口 + 1440×900 桌面视口，依赖本机 Chrome 与 `npm install`）。脚本均可重复执行（运行前后自动清理验收夹具）：
 
 ```bash
-npm run verify                          # 顺序跑完 11 个模块脚本并汇总（当前 275 断言）
+npm run verify                          # 顺序跑完全部模块脚本并汇总（当前 305 断言）
 node e2e/module-01-platform-admin.mjs   # 单独跑某一个模块
 npm run verify:ui                       # 无头 Chrome 巡检医护端 10 页 + 患者端 8 页（需本机 Chrome 与 npm install）
-openspec validate --specs --strict      # 验证 10 个基线 spec
+openspec validate --specs --strict      # 验证 11 个基线 spec
 ```
 
-`e2e/smoke.mjs` 截图输出到 `e2e/shots/`（已忽略提交），Chrome 路径可用 `CHROME` 环境变量覆盖，与 `run-all.mjs` 共用 `BASE`。
+`e2e/smoke.mjs` 与 `e2e/module-12-staff-mobile.mjs` 的截图输出到 `e2e/shots/`（已忽略提交，module-12 为 `m*.png`），Chrome 路径可用 `CHROME` 环境变量覆盖，脚本共用 `BASE`。
 
 `openspec/config.yaml` 的 `operations` 中已写入流程约束：每个模块先有验收脚本、断言全通过再勾选 `tasks` 并归档，归档前跑 `npm run verify` 并在提交信息注明断言数。
 

@@ -119,4 +119,10 @@ watch(() => props.patientId, (v) => { if (v) load() }, { immediate: true })
 .trend-item { flex: 1; min-width: 110px; background: #f7f9fc; border-radius: 6px; padding: 10px; text-align: center; }
 .trend-item .tp { font-weight: 600; }
 .trend-item .rate { font-size: 20px; color: #409eff; font-weight: 700; }
+@media (max-width: 768px) {
+  .kpi-row { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .kpi { padding: 10px 6px; }
+  .kpi b { font-size: 17px; }
+  .trend-item { min-width: 96px; }
+}
 </style>
