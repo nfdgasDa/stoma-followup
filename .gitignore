@@ -21,3 +21,6 @@ frontend/android/capacitor-cordova-android-plugins/build/
 frontend/android/app/src/main/assets/public/
 frontend/android/app/src/main/assets/capacitor.config.json
 frontend/android/local.properties
+
+# offline single-file demo build
+frontend/dist-offline/

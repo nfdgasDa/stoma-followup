@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "verify": "node e2e/run-all.mjs",
-    "verify:ui": "node e2e/smoke.mjs"
+    "verify:ui": "node e2e/smoke.mjs",
+    "verify:offline": "node e2e/offline-demo.mjs"
   },
   "devDependencies": {
     "puppeteer-core": "^26.3.0"

@@ -137,3 +137,17 @@ cd android && ./gradlew assembleRelease      # 产物 app/build/outputs/apk/rele
 签名密钥库：`frontend/android/keystore/stoma-release.keystore`（alias `stoma`，口令 `123456`，演示用途）。
 
 手机使用条件：手机与电脑连接同一 Wi-Fi，且电脑防火墙放行 8080 入站（管理员命令行：`New-NetFirewallRule -DisplayName "StomaFollowup 8080" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow`）；App 内“扫一扫”需要授权相机，也可用系统相机扫码或手动输入 6 位绑定码。
+
+## 患者端离线演示版
+
+不依赖后端、不联网即可完整演示患者端：`frontend/src/offline/` 用本地内存 + `localStorage` 模拟全部患者接口（登录、首页、随访计划与在线量表评分/预警、宣教阅读、智能问答与人工工单、活动报名、满意度问卷、康复报告、绑定码），并复用真实患者端页面组件。打包为单文件 HTML（JS/CSS 全内联）。
+
+- 交付产物：`output/造口随访-患者端离线版.html`（约 0.7MB，传手机用浏览器打开即可）与 `output/造口随访-患者端离线版.apk`（约 3.5MB，独立包名 `com.stomafollow.offline`，可与在线版 App 同时安装）
+- 演示账号：任意手机号 + 密码 `123456`（默认 `13800001111` 张三）；页面右下角“离线演示”浮标可查看说明并重置演示数据
+- 预置数据：张三，2026-06-01 出院，D0/D7/D30/D180 已完成，D90 待填在线量表（超过计划日期需填未按时原因）；宣教 4 篇、活动 2 个、工单 1 条、问卷 1 份；绑定码生成后约 12 秒模拟医护扫码绑定成功
+- 重新构建与验收：
+
+```bash
+cd frontend && npm run build:offline   # 产物 frontend/dist-offline/offline.html
+cd .. && npm run verify:offline        # 无网络 file:// 打开逐页验收（当前 18 断言，拦截全部外部请求）
+```
