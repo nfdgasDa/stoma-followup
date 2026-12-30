@@ -41,6 +41,7 @@
         <div class="kpi"><b>{{ stats.onTimeRate }}%</b><span>按时完成率</span></div>
         <div class="kpi"><b>{{ stats.overdueRate }}%</b><span>逾期率</span></div>
         <div class="kpi"><b style="color:#f56c6c">{{ stats.riskCount }}</b><span>失访风险</span></div>
+        <div class="kpi"><b>{{ stats.satisfactionAvg ?? '—' }}</b><span>满意度均分</span></div>
       </div>
     </div>
   </div>
@@ -52,7 +53,7 @@ import { get } from '../api'
 
 const router = useRouter()
 const loading = ref(false)
-const summary = reactive({ TODAY: 0, TOMORROW: 0, OVERDUE: 0, RISK: 0, DONE: 0, list: [] })
+const summary = reactive({ TODAY: 0, TOMORROW: 0, OVERDUE: 0, RISK: 0, DONE: 0, pendingTickets: 0, list: [] })
 const stats = ref(null)
 const range = ref([])
 
@@ -61,7 +62,8 @@ const cards = reactive([
   { key: 'TOMORROW', label: '明日待随访', value: 0, color: '#7c5cff', to: '/staff/followups?group=TOMORROW' },
   { key: 'OVERDUE', label: '逾期未访', value: 0, color: '#e6a23c', to: '/staff/followups?group=OVERDUE' },
   { key: 'RISK', label: '失访风险', value: 0, color: '#f56c6c', to: '/staff/followups?group=RISK' },
-  { key: 'DONE', label: '已完成随访', value: 0, color: '#67c23a', to: '/staff/followups?group=DONE' }
+  { key: 'DONE', label: '已完成随访', value: 0, color: '#67c23a', to: '/staff/followups?group=DONE' },
+  { key: 'pendingTickets', label: '待回复工单', value: 0, color: '#e6a23c', to: '/staff/tickets' }
 ])
 
 function go(c) { router.push(c.to) }
@@ -83,12 +85,12 @@ async function loadStats() {
 onMounted(() => { load(); loadStats() })
 </script>
 <style scoped>
-.stat-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+.stat-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
 .stat { cursor: pointer; text-align: center; padding: 18px 8px; transition: .15s; }
 .stat:hover { box-shadow: 0 4px 14px rgba(64,158,255,.18); transform: translateY(-1px); }
 .stat .num { font-size: 26px; font-weight: 700; }
 .stat .label { color: #909399; font-size: 13px; margin-top: 4px; }
-.kpi-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+.kpi-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px; }
 .kpi { background: #f7f9fc; border-radius: 6px; padding: 14px; text-align: center; }
 .kpi b { display: block; font-size: 22px; }
 .kpi span { color: #909399; font-size: 12px; }

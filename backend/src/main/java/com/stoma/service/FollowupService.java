@@ -20,11 +20,15 @@ public class FollowupService {
     private final PatientRepo patientRepo;
     private final PatientService patientService;
     private final LogService logService;
+    private final TicketRepo ticketRepo;
+    private final SurveyPushRepo surveyPushRepo;
     private final ObjectMapper mapper = new ObjectMapper();
     public FollowupService(FollowupPlanRepo planRepo, FollowupRecordRepo recordRepo, ScaleRepo scaleRepo, ScaleQuestionRepo questionRepo,
-                           WarningRecordRepo warningRepo, PatientRepo patientRepo, PatientService patientService, LogService logService) {
+                           WarningRecordRepo warningRepo, PatientRepo patientRepo, PatientService patientService, LogService logService,
+                           TicketRepo ticketRepo, SurveyPushRepo surveyPushRepo) {
         this.planRepo = planRepo; this.recordRepo = recordRepo; this.scaleRepo = scaleRepo; this.questionRepo = questionRepo;
         this.warningRepo = warningRepo; this.patientRepo = patientRepo; this.patientService = patientService; this.logService = logService;
+        this.ticketRepo = ticketRepo; this.surveyPushRepo = surveyPushRepo;
     }
     public FollowupPlan plan(Long planId) { return planRepo.findById(planId).orElseThrow(() -> new BizException("随访计划不存在")); }
     private Long scaleIdOf(FollowupPlan pl) {
@@ -166,6 +170,12 @@ public class FollowupService {
             m.put(g, all.stream().filter(x -> g.equals(x.get("group"))).count());
         }
         m.put("list", all.stream().filter(x -> !"DONE".equals(x.get("group"))).limit(20).toList());
+        // 待回复工单数：科室负责人统计全科，医护仅统计本人主管患者的工单
+        SysUser cur = AuthContext.require();
+        long pendingTickets = ticketRepo.findByStatus("PENDING").stream()
+                .filter(t -> "HEAD".equals(cur.getRole()) || (t.getDoctorId() != null && t.getDoctorId().equals(cur.getId())))
+                .count();
+        m.put("pendingTickets", pendingTickets);
         return m;
     }
     public Map<String, Object> stats(String fromS, String toS, String timepoint) {
@@ -196,6 +206,25 @@ public class FollowupService {
         m.put("onTimeRate", total == 0 ? 0 : Math.round(onTime * 1000.0 / total) / 10.0);
         m.put("overdueRate", total == 0 ? 0 : Math.round(overdue * 1000.0 / total) / 10.0);
         m.put("riskCount", risk);
+        // 满意度均分：统计范围内已提交问卷各题得分的总体均值（按当前用户数据范围）
+        Set<Long> scopeIds = new HashSet<>();
+        for (Patient p : patients) scopeIds.add(p.getId());
+        double satSum = 0; long satCnt = 0;
+        for (SurveyPush sp : surveyPushRepo.findByStatus("SUBMITTED")) {
+            if (sp.getSubmittedAt() == null || !scopeIds.contains(sp.getPatientId())) continue;
+            LocalDate sd = sp.getSubmittedAt().toLocalDate();
+            if (sd.isBefore(from) || sd.isAfter(to)) continue;
+            try {
+                List<?> arr = mapper.readValue(sp.getAnswers() == null ? "[]" : sp.getAnswers(), List.class);
+                for (Object o : arr) {
+                    if (o instanceof Map<?, ?> mm && mm.get("score") != null) {
+                        satSum += Double.parseDouble(String.valueOf(mm.get("score"))); satCnt++;
+                    }
+                }
+            } catch (Exception ignored) { }
+        }
+        m.put("satisfactionAvg", satCnt == 0 ? null : Math.round(satSum / satCnt * 100) / 100.0);
+        m.put("satisfactionCount", satCnt);
         m.put("detail", detail);
         return m;
     }
