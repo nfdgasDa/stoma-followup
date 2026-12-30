@@ -78,3 +78,29 @@ cd frontend && npm install && npm run dev
 - 公益活动：名额满自动置 CLOSED 并提示「名额已满」，活动前 1 天起可导出 CSV（手机号中间 4 位脱敏，导出记日志）。
 - 满意度：仅 D180 随访完成后可推送，提交后不可修改，提醒仅 1 次。
 - 康复报告：含 5 次随访按时完成率、量表总分与维度趋势、预警次数、满意度均分，缺数据标注「数据不足」，附免责声明，越权访问 403 并记日志。
+
+## OpenSpec 模块化开发记录
+
+10 个 capability 按模块顺序逐个走完 OpenSpec 流程：`openspec new change` → `proposal.md` → `specs/<capability>/spec.md`（delta）→ `design.md` → `tasks.md` → `openspec validate --strict` → 实现并运行接口验收脚本 → `openspec archive`。归档记录位于 `openspec/changes/archive/2026-12-30-module-01…10-*`。
+
+| 模块 | change | 验收脚本 | 断言数 |
+|---|---|---|---|
+| 1 平台管理 | module-01-platform-admin | `e2e/module-01-platform-admin.mjs` | 32 |
+| 2 患者绑定 | module-02-patient-bind | `e2e/module-02-patient-bind.mjs` | 29 |
+| 3 出院前评估 | module-03-pre-discharge-assessment | `e2e/module-03-pre-discharge-assessment.mjs` | 10 |
+| 4 手术信息 | module-04-surgery-info | `e2e/module-04-surgery-info.mjs` | 10 |
+| 5 随访计划 | module-05-followup-plan | `e2e/module-05-followup-plan.mjs` | 18 |
+| 6 随访执行 | module-06-followup-execution | `e2e/module-06-followup-execution.mjs` | 29 |
+| 7 健康教育 | module-07-health-education | `e2e/module-07-health-education.mjs` | 31 |
+| 8 居家咨询 | module-08-home-consultation | `e2e/module-08-home-consultation.mjs` | 30 |
+| 9 公益活动 | module-09-public-activity | `e2e/module-09-public-activity.mjs` | 24 |
+| 10 问卷与报告 | module-10-survey-report | `e2e/module-10-survey-report.mjs` | 26 |
+
+验收脚本依赖运行中的服务（`http://localhost:8080`）与本机 MySQL 客户端（`e2e/lib.mjs` 中路径可用 `MYSQL_BIN` 覆盖），仅用于构造过期/超时夹具与清理测试数据：
+
+```bash
+node e2e/module-01-platform-admin.mjs   # 其余模块同理
+openspec validate --specs --strict      # 验证 10 个基线 spec
+```
+
+模块化过程中发现并修复的问题：登录日志操作人缺失（`AuthContext` 未写入）、患者 token 可调用建档/绑定码/改绑/评估/出院宣教写接口、重复扫码绑定返回 1001 而非 1002、字典项删除缺少引用校验、工作台缺少待回复工单数、统计缺少满意度均分、问卷题目整体保存缺少事务（`@Transactional`）。
