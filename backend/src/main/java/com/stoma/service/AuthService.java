@@ -20,6 +20,7 @@ public class AuthService {
         SysUser u = userRepo.findByUsername(username).orElse(null);
         if (u == null || !encoder.matches(password, u.getPassword())) throw new BizException(400, "账号或密码错误");
         if ("DISABLED".equals(u.getStatus())) throw new BizException(400, "账号已停用");
+        com.stoma.config.AuthContext.set(u); // 登录时尚无 token，先写入当前请求上下文，保证登录日志记录真实操作人
         logService.log("LOGIN", "用户:" + username, "成功");
         return u;
     }

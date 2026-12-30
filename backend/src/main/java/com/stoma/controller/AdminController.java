@@ -21,11 +21,16 @@ public class AdminController {
     private final DictItemRepo dictRepo;
     private final OperationLogRepo logRepo;
     private final LogService logService;
+    private final PatientRepo patientRepo;
+    private final SurgeryInfoRepo surgeryRepo;
+    private final FollowupPlanRepo planRepo;
     private final PasswordEncoder encoder;
     public AdminController(SysUserRepo userRepo, HospitalRepo hospitalRepo, DepartmentRepo deptRepo, DictItemRepo dictRepo,
-                           OperationLogRepo logRepo, LogService logService, PasswordEncoder encoder) {
+                           OperationLogRepo logRepo, LogService logService, PatientRepo patientRepo,
+                           SurgeryInfoRepo surgeryRepo, FollowupPlanRepo planRepo, PasswordEncoder encoder) {
         this.userRepo = userRepo; this.hospitalRepo = hospitalRepo; this.deptRepo = deptRepo; this.dictRepo = dictRepo;
-        this.logRepo = logRepo; this.logService = logService; this.encoder = encoder;
+        this.logRepo = logRepo; this.logService = logService; this.patientRepo = patientRepo;
+        this.surgeryRepo = surgeryRepo; this.planRepo = planRepo; this.encoder = encoder;
     }
     private void requireHead() { if (!AuthContext.isHead()) { logService.log("AUTH", "越权访问管理接口", "拒绝"); throw new BizException(403, "无权限：仅科室负责人可操作"); } }
 
@@ -147,11 +152,24 @@ public class AdminController {
     public ApiResult<Void> deleteDict(@PathVariable Long id) {
         requireHead();
         DictItem d = dictRepo.findById(id).orElseThrow(() -> new BizException("字典项不存在"));
-        // 被引用字典项不可删除：当前由业务表引用校验，若已停用则拒绝删除，防止误删历史展示项
-        if (Boolean.FALSE.equals(d.getEnabled())) throw new BizException("该字典项已被引用或已停用，不可删除");
+        if (isDictReferenced(d)) throw new BizException("该字典项已被引用，不可删除");
+        if (Boolean.FALSE.equals(d.getEnabled())) throw new BizException("该字典项已停用，不可删除");
         dictRepo.delete(d);
         logService.log("DELETE", "字典:" + d.getType() + "/" + d.getLabel(), "成功");
         return ApiResult.ok();
+    }
+    /** 字典项是否被患者、手术信息或随访计划引用（按字典类型映射到业务字段） */
+    private boolean isDictReferenced(DictItem d) {
+        String v = d.getValue();
+        if (v == null || v.isBlank() || d.getType() == null) return false;
+        return switch (d.getType()) {
+            case "gender" -> patientRepo.findAll().stream().anyMatch(p -> v.equals(p.getGender()))
+                    || surgeryRepo.findAll().stream().anyMatch(s -> v.equals(s.getGender()));
+            case "stomaType" -> surgeryRepo.findAll().stream().anyMatch(s -> v.equals(s.getStomaType()));
+            case "stomaNature" -> surgeryRepo.findAll().stream().anyMatch(s -> v.equals(s.getStomaNature()));
+            case "followupMode" -> planRepo.findAll().stream().anyMatch(p -> v.equals(p.getMode()));
+            default -> false;
+        };
     }
     // ---- 日志（只读） ----
     @GetMapping("/logs")
