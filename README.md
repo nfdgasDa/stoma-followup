@@ -103,7 +103,7 @@ cd frontend && npm install && npm run dev
 | 14 管理端完善（医院/科室/医护人员/患者档案） | — | `e2e/module-14-admin-management.mjs` | 21 |
 | 15 管理端完善（角色权限/登录锁定/统计概览/评分规则/脱敏与停用校验） | — | `e2e/module-15-admin-rbac-overview.mjs` | 30 |
 | 16 管理端完善（图形验证码/看板下钻与导出/量表删除降级停用） | — | `e2e/module-16-admin-captcha-board-export.mjs` | 25 |
-| 17 验收单缺口补齐（个人二维码/删除医护/手机号检索/量表与计划模板/随访记录/阶段推送/宣教推送/活动成果） | — | `e2e/module-17-acceptance-gaps.mjs` | 60 |
+| 17 验收单缺口补齐（个人二维码/删除医护/手机号检索/量表与计划模板/随访记录/阶段推送/宣教推送/活动成果） | — | `e2e/module-17-acceptance-gaps.mjs` | 86 |
 
 ### 管理端（科室负责人）完善说明
 
@@ -129,7 +129,7 @@ cd frontend && npm install && npm run dev
 验收脚本依赖运行中的服务（`http://localhost:8080`）与本机 MySQL 客户端（`e2e/lib.mjs` 中路径可用 `MYSQL_BIN` 覆盖），仅用于构造过期/超时夹具与清理测试数据；module-12、module-13 为无头浏览器验收（390×844 移动视口，module-12 含 1440×900 桌面视口，依赖本机 Chrome 与 `npm install`）。脚本均可重复执行（运行前后自动清理验收夹具）：
 
 ```bash
-npm run verify                          # 顺序跑完全部模块脚本并汇总（当前 472 断言）
+npm run verify                          # 顺序跑完全部模块脚本并汇总（当前 498 断言）
 node e2e/module-01-platform-admin.mjs   # 单独跑某一个模块
 npm run verify:ui                       # 无头 Chrome 巡检医护端 10 页 + 患者端 8 页（需本机 Chrome 与 npm install）
 openspec validate --specs --strict      # 验证 12 个基线 spec
