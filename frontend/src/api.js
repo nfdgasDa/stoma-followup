@@ -43,6 +43,8 @@ api.interceptors.request.use(cfg => {
 
 api.interceptors.response.use(
   res => {
+    // 文件下载（CSV 等）直接返回 Blob，不做 { code, data } 解包
+    if (res.config?.responseType === 'blob' || res.data instanceof Blob) return res.data
     const d = res.data
     if (d && typeof d === 'object' && 'code' in d && d.code !== 0) {
       return Promise.reject(new Error(d.message || '操作失败'))
