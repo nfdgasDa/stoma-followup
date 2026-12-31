@@ -71,7 +71,7 @@ t = await text()
 check('staff login -> dashboard', page.url().endsWith('#/staff') && t.includes('统计概览') && t.includes('在管患者') && t.includes('王主任'), page.url().split('#')[1])
 
 // ===== 2. 统计概览 =====
-check('dashboard sidebar groups', ['工作导航', '基础数据', '系统管理', '业务配置'].every(k => t.includes(k)) && t.includes('医院管理') && t.includes('角色与权限') && t.includes('满意度问卷'), '')
+check('dashboard sidebar groups', ['工作导航', '业务管理', '基础数据', '系统管理', '业务配置'].every(k => t.includes(k)) && t.includes('患者管理') && t.includes('随访管理') && t.includes('医院管理') && t.includes('角色与权限') && t.includes('满意度问卷'), '')
 check('dashboard timepoint bars', ['D0', 'D7', 'D30', 'D90', 'D180'].every(k => t.includes(k)) && t.includes('各时点随访完成率（达标线 85%）') && t.includes('近 6 个月按时完成率') && t.includes('医护人员随访完成情况'))
 await shot('02-dashboard')
 

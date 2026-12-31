@@ -251,6 +251,7 @@ try {
   check('问卷可删除题目（保留题目可保存）', r.json?.data?.length === origQ.length - 1, JSON.stringify(r.json?.data?.length))
   r = await call('PUT', '/api/survey/questions', { token, body: origQ.map(q => ({ title: q.title, type: q.type, enabled: q.enabled, options: (q.options || []).map(o => ({ label: o.label, score: o.score })) })) })
   check('恢复预置 6 道问卷题目', r.json?.data?.length === origQ.length, JSON.stringify(r.json?.data?.length))
+  check('保存问卷复用题目ID（仅删除后重建的题目除外）', (r.json?.data || []).slice(0, origQ.length - 1).every((q, i) => q.id === origQ[i].id), JSON.stringify((r.json?.data || []).map(q => q.id)) + ' vs ' + JSON.stringify(origQ.map(q => q.id)))
 
   // 患者填写并提交 D7 问卷 → 汇总按阶段统计、已提交状态可查
   r = await call('GET', '/api/patient/survey', { token: patToken })

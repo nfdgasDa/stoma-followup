@@ -868,8 +868,62 @@ export function handleStaff(method, url, params, body) {
     return ok(row.push)
   }
   if (method === 'get' && url === '/api/survey/summary') {
-    const stageStats = (state.surveyStages || []).map(st => ({ code: st.code, title: st.title, submittedCount: 0, avgScore: null }))
-    return ok({ ...state.surveySummary, stageStats, stages: state.surveyStages || [], autoPush: !!state.surveyAutoPush })
+    // 按已提交问卷实时统计，兼容历史作答（questionId 变更时按题干匹配）
+    const fromTs = p.from ? new Date(p.from + 'T00:00:00').getTime() : null
+    const toTs = p.to ? new Date(p.to + 'T23:59:59').getTime() : null
+    const parseAns = a => {
+      if (Array.isArray(a)) return a
+      try { const v = JSON.parse(a || '[]'); return Array.isArray(v) ? v : [] } catch (e) { return [] }
+    }
+    const submitted = []
+    for (const row of state.surveyPatients || []) {
+      for (const push of (row.pushes || (row.push ? [row.push] : []))) {
+        if (push.status !== 'SUBMITTED' || !push.submittedAt) continue
+        const ts = new Date(push.submittedAt).getTime()
+        if (fromTs != null && ts < fromTs) continue
+        if (toTs != null && ts > toTs) continue
+        submitted.push(push)
+      }
+    }
+    const matchQ = (q, a) => String(q.id) === String(a.questionId) || (a.title && q.title && String(a.title).trim() === String(q.title).trim())
+    const suggestions = []
+    const questions = (state.surveyQuestions || []).map(q => {
+      if (q.type === 'SINGLE') {
+        const dist = {}
+        for (const o of (q.options || [])) dist[o.label] = 0
+        let sum = 0, cnt = 0
+        for (const push of submitted) for (const a of parseAns(push.answers)) {
+          if (matchQ(q, a) && a.score != null) {
+            sum += Number(a.score); cnt++
+            const label = a.label == null ? '' : String(a.label)
+            dist[label] = (dist[label] || 0) + 1
+          }
+        }
+        return { ...q, avgScore: cnt ? Math.round(sum / cnt * 100) / 100 : null, answeredCount: cnt, distribution: dist }
+      }
+      let n = 0
+      for (const push of submitted) for (const a of parseAns(push.answers)) {
+        if (!matchQ(q, a)) continue
+        const text = a.text == null ? '' : String(a.text).trim()
+        if (text) { n++; suggestions.push({ content: text, submittedAt: push.submittedAt }) }
+      }
+      return { ...q, suggestionCount: n }
+    })
+    const stageScore = ps => {
+      const sc = []
+      ps.forEach(x => parseAns(x.answers).forEach(a => { if (a.score != null) sc.push(Number(a.score)) }))
+      return sc.length ? Math.round(sc.reduce((s, v) => s + v, 0) / sc.length * 100) / 100 : null
+    }
+    const stageStats = (state.surveyStages || []).map(st => {
+      const ps = submitted.filter(x => x.stage === st.code)
+      return { code: st.code, title: st.title, submittedCount: ps.length, avgScore: stageScore(ps) }
+    })
+    const unstaged = submitted.filter(x => !x.stage || !String(x.stage).trim())
+    if (unstaged.length) stageStats.push({ code: null, title: '末期总评（未分阶段）', submittedCount: unstaged.length, avgScore: stageScore(unstaged) })
+    return ok({
+      submittedCount: submitted.length, from: p.from || null, to: p.to || null,
+      questions, suggestions, stageStats, stages: state.surveyStages || [], autoPush: !!state.surveyAutoPush
+    })
   }
 
   // ===== 患者管理 =====

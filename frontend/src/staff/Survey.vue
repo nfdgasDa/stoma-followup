@@ -155,7 +155,7 @@ async function saveQuestions() {
     if (!q.title || !q.title.trim()) return ElMessage.warning('题目不能为空')
     if (q.type === 'SINGLE' && (!q.options || q.options.length < 2)) return ElMessage.warning(`单选题至少需要 2 个选项：${q.title}`)
   }
-  const payload = qs.value.map(q => ({ title: q.title, type: q.type, enabled: q.enabled, options: (q.options || []).map(o => ({ label: o.label, score: o.score })) }))
+  const payload = qs.value.map(q => ({ id: q.id, title: q.title, type: q.type, enabled: q.enabled, options: (q.options || []).map(o => ({ label: o.label, score: o.score })) }))
   try {
     qs.value = await put('/api/survey/questions', payload)
     ElMessage.success('问卷题目已保存')

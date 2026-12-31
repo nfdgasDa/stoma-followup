@@ -15,8 +15,9 @@
             </el-select>
             <el-button size="small" @click="loadUsers">查询</el-button>
             <span class="grow" />
-            <el-button type="primary" size="small" @click="openUser()">新增用户</el-button>
+            <el-button type="primary" size="small" @click="openUser(null, 'users')">新增管理员</el-button>
           </div>
+          <div class="muted mb12">管理全部登录账号与角色（科室负责人、医护、患者）的状态、重置密码与归属；医护档案、个人二维码与删除请在「医护人员管理」维护。</div>
           <el-table :data="users" size="small" v-loading="loading">
             <el-table-column prop="username" label="账号" width="120" />
             <el-table-column prop="realName" label="姓名" width="100" />
@@ -33,7 +34,7 @@
             </el-table-column>
             <el-table-column label="操作" width="270">
               <template #default="{ row }">
-                <el-button link type="primary" @click="openUser(row)">编辑</el-button>
+                <el-button link type="primary" @click="openUser(row, 'users')">编辑</el-button>
                 <el-button link type="warning" @click="resetPwd(row)">重置密码</el-button>
                 <el-button v-if="row.locked" link type="success" @click="unlockUser(row)">解锁</el-button>
                 <el-button link :type="row.status === 'ACTIVE' ? 'danger' : 'success'" @click="toggleUser(row)">{{ row.status === 'ACTIVE' ? '停用' : '启用' }}</el-button>
@@ -78,7 +79,7 @@
               <el-option label="启用" value="ACTIVE" /><el-option label="停用" value="DISABLED" />
             </el-select>
             <span class="grow" />
-            <el-button type="primary" size="small" @click="openUser()">新增医护人员</el-button>
+            <el-button type="primary" size="small" @click="openUser(null, 'staff')">新增医护人员</el-button>
           </div>
           <el-table :data="staffFiltered" size="small" v-loading="staffLoading">
             <el-table-column prop="username" label="账号" width="110" />
@@ -97,7 +98,7 @@
             <el-table-column label="操作" width="400">
               <template #default="{ row }">
                 <el-button link type="success" :disabled="row.status !== 'ACTIVE'" @click="openQr(row)">个人二维码</el-button>
-                <el-button link type="primary" @click="openUser(row)">编辑</el-button>
+                <el-button link type="primary" @click="openUser(row, 'staff')">编辑</el-button>
                 <el-button link type="warning" @click="resetPwd(row)">重置密码</el-button>
                 <el-button v-if="row.locked" link type="success" @click="unlockUser(row)">解锁</el-button>
                 <el-button link :type="row.status === 'ACTIVE' ? 'danger' : 'success'" @click="toggleStaff(row)">{{ row.status === 'ACTIVE' ? '停用' : '启用' }}</el-button>
@@ -105,7 +106,7 @@
               </template>
             </el-table-column>
           </el-table>
-          <div class="muted mt12">个人二维码供患者扫码注册：患者扫码后填写基本信息与家属信息，即可自动建档、开通账号并与该医护建立一对一绑定；重新生成后旧二维码立即失效。</div>
+          <div class="muted mt12">个人二维码供患者扫码注册：患者扫码后填写基本信息与家属信息，即可自动建档、开通账号并与该医护建立一对一绑定；重新生成后旧二维码立即失效。医护的新增、编辑与删除统一在此维护。</div>
         </el-tab-pane>
 
         <!-- 医院管理 -->
@@ -192,18 +193,24 @@
     </el-dialog>
 
     <!-- 用户/医护 新增编辑 -->
-    <el-dialog v-model="uDlg" :title="uForm.id ? '编辑人员信息' : '新增人员'" width="500px">
+    <el-dialog v-model="uDlg" :title="uTitle" width="500px">
       <el-form label-width="80px" size="small">
         <el-form-item label="账号" required><el-input v-model="uForm.username" :disabled="!!uForm.id" placeholder="登录账号（手机号/工号）" /></el-form-item>
         <el-form-item label="姓名" required><el-input v-model="uForm.realName" /></el-form-item>
         <el-form-item label="角色" required>
-          <el-select v-model="uForm.role" style="width:100%"><el-option label="科室负责人" value="HEAD" /><el-option label="医护" value="DOCTOR" /></el-select>
+          <el-select v-model="uForm.role" style="width:100%">
+            <el-option v-if="uFrom === 'staff' || uForm.id || uForm.role === 'HEAD'" label="科室负责人" value="HEAD" />
+            <el-option v-if="uFrom === 'staff' || uForm.id || uForm.role === 'DOCTOR'" label="医护" value="DOCTOR" />
+            <el-option v-if="uForm.id && uForm.role === 'PATIENT'" label="患者" value="PATIENT" />
+            <el-option v-if="uForm.id && uForm.role === 'STAFF'" label="医护(STAFF)" value="STAFF" />
+          </el-select>
+          <div v-if="!uForm.id && uFrom === 'users'" class="muted" style="font-size:12px">新增医护账号请到「医护人员管理」；此处仅新增科室负责人账号。</div>
         </el-form-item>
         <el-form-item label="所属科室" required>
           <el-select v-model="uForm.deptId" style="width:100%"><el-option v-for="d in depts" :key="d.id" :label="d.name" :value="d.id" /></el-select>
         </el-form-item>
-        <el-form-item label="工号"><el-input v-model="uForm.staffNo" /></el-form-item>
-        <el-form-item label="职称"><el-input v-model="uForm.title" placeholder="如 主管护师 / 造口治疗师" /></el-form-item>
+        <el-form-item label="工号" v-if="uFrom === 'staff' || uForm.id"><el-input v-model="uForm.staffNo" /></el-form-item>
+        <el-form-item label="职称" v-if="uFrom === 'staff' || uForm.id"><el-input v-model="uForm.title" placeholder="如 主管护师 / 造口治疗师" /></el-form-item>
         <el-form-item label="手机号"><el-input v-model="uForm.phone" maxlength="11" :placeholder="uForm.id ? `留空保持不变（当前 ${editingPhone || '未设置'}）` : '11 位手机号'" /></el-form-item>
         <div class="muted" v-if="!uForm.id">初始密码 123456，首次登录须修改密码</div>
       </el-form>
@@ -262,6 +269,8 @@ const staffLoading = ref(false)
 const users = ref([])
 const uFilter = reactive({ keyword: '', role: '', status: '' })
 const uDlg = ref(false)
+const uFrom = ref('users')
+const uTitle = computed(() => uFrom.value === 'staff' ? (uForm.id ? '编辑医护人员' : '新增医护人员') : (uForm.id ? '编辑用户' : '新增管理员'))
 const uForm = reactive({ id: null, username: '', realName: '', role: 'DOCTOR', deptId: null, staffNo: '', title: '', phone: '' })
 const editingPhone = ref('')
 
@@ -315,10 +324,11 @@ async function loadStaff() {
   staffLoading.value = true
   try { staff.value = await get('/api/admin/staff') } catch (e) { ElMessage.error(e.message) } finally { staffLoading.value = false }
 }
-function openUser(u) {
+function openUser(u, from = 'users') {
+  uFrom.value = from
   editingPhone.value = u?.phone || ''
   Object.assign(uForm, u ? { id: u.id, username: u.username, realName: u.realName, role: u.role, deptId: u.deptId, staffNo: u.staffNo, title: u.title, phone: '' }
-    : { id: null, username: '', realName: '', role: 'DOCTOR', deptId: depts.value[0]?.id || null, staffNo: '', title: '', phone: '' })
+    : { id: null, username: '', realName: '', role: from === 'staff' ? 'DOCTOR' : 'HEAD', deptId: depts.value[0]?.id || null, staffNo: '', title: '', phone: '' })
   uDlg.value = true
 }
 async function saveUser() {

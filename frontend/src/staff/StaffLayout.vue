@@ -73,6 +73,7 @@
       <el-form label-position="top" @submit.prevent>
         <el-form-item label="原密码"><el-input v-model="pwd.oldPassword" type="password" show-password /></el-form-item>
         <el-form-item label="新密码"><el-input v-model="pwd.newPassword" type="password" show-password /></el-form-item>
+        <el-form-item label="确认新密码"><el-input v-model="pwd.confirm" type="password" show-password /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="pwdVisible = false">取消</el-button>
@@ -115,6 +116,12 @@ const visibleMenus = computed(() => menus.filter(m => perms.value.includes(m.per
 // 管理端（科室负责人）：按设计文档五组侧栏组织，不提供患者个人业务入口与扫码绑定
 const adminGroupsRaw = [
   { title: '工作导航', items: [{ index: '/staff', label: '统计概览', perm: 'dashboard' }] },
+  { title: '业务管理', items: [
+    { index: '/staff/patients', label: '患者管理', perm: 'patients' },
+    { index: '/staff/followups', label: '随访管理', perm: 'followups' },
+    { index: '/staff/warnings', label: '预警处理', perm: 'warnings' },
+    { index: '/staff/tickets', label: '人工咨询工单', perm: 'tickets' }
+  ] },
   { title: '基础数据', items: [
     { index: '/staff/system?tab=hospitals', label: '医院管理', perm: 'org:manage' },
     { index: '/staff/system?tab=staff', label: '医护人员管理', perm: 'user:manage' }
@@ -171,14 +178,16 @@ onUnmounted(() => {
 
 const drawer = ref(false)
 const pwdVisible = ref(false)
-const pwd = reactive({ oldPassword: '', newPassword: '' })
+const pwd = reactive({ oldPassword: '', newPassword: '', confirm: '' })
 
 async function changePwd() {
+  if (!pwd.oldPassword || !pwd.newPassword) { ElMessage.warning('请填写原密码和新密码'); return }
+  if (pwd.newPassword !== pwd.confirm) { ElMessage.warning('两次输入的新密码不一致'); return }
   try {
-    await post('/api/auth/change-password', pwd, 'staff')
+    await post('/api/auth/change-password', { oldPassword: pwd.oldPassword, newPassword: pwd.newPassword }, 'staff')
     ElMessage.success('密码已修改')
     pwdVisible.value = false
-    pwd.oldPassword = ''; pwd.newPassword = ''
+    pwd.oldPassword = ''; pwd.newPassword = ''; pwd.confirm = ''
   } catch (e) { ElMessage.error(e.message) }
 }
 async function logout() {

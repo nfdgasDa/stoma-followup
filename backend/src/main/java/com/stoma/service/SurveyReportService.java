@@ -105,19 +105,36 @@ public class SurveyReportService {
             if ("SINGLE".equals(type)) single++;
         }
         if (single < 1) throw new BizException("问卷至少需要 1 道单选题");
-        for (SurveyQuestion old : qRepo.findAll()) oRepo.deleteByQuestionId(old.getId());
-        qRepo.deleteAll();
+        // 按题干+题型复用已有题目，避免每次保存重建题目导致 ID 变化、历史作答统计失配
+        Map<String, SurveyQuestion> existing = new LinkedHashMap<>();
+        Map<Long, SurveyQuestion> byId = new HashMap<>();
+        for (SurveyQuestion old : qRepo.findAllByOrderBySeqAsc()) {
+            existing.putIfAbsent(old.getTitle().trim() + "|" + old.getType(), old);
+            byId.put(old.getId(), old);
+        }
+        Set<Long> keepIds = new HashSet<>();
         int seq = 1;
         for (Map<String, Object> q : list) {
             String title = q.get("title") == null ? "" : String.valueOf(q.get("title")).trim();
+            String type = String.valueOf(q.getOrDefault("type", "SINGLE"));
             if (title.isBlank()) throw new BizException("题目不能为空");
-            SurveyQuestion nq = new SurveyQuestion();
-            nq.setSeq(seq++); nq.setTitle(title); nq.setType(String.valueOf(q.getOrDefault("type", "SINGLE")));
+            Object optsObj = q.get("options");
+            if ("SINGLE".equals(type) && (!(optsObj instanceof List<?> optsCheck) || optsCheck.size() < 2)) throw new BizException("单选题至少需要 2 个选项：" + title);
+            SurveyQuestion nq = null;
+            if (q.get("id") != null) {
+                try { nq = byId.get(Long.valueOf(String.valueOf(q.get("id")))); } catch (Exception ignored) { }
+            }
+            if (nq == null) nq = existing.get(title + "|" + type);
+            if (nq != null && keepIds.contains(nq.getId())) nq = null;
+            if (nq == null) { nq = new SurveyQuestion(); nq.setTitle(title); nq.setType(type); }
+            else { nq.setTitle(title); nq.setType(type); }
+            nq.setSeq(seq++);
             nq.setEnabled(q.get("enabled") == null || Boolean.parseBoolean(String.valueOf(q.get("enabled"))));
             nq = qRepo.save(nq);
+            keepIds.add(nq.getId());
             if ("SINGLE".equals(nq.getType())) {
-                Object optsObj = q.get("options");
-                if (!(optsObj instanceof List<?> opts) || opts.size() < 2) throw new BizException("单选题至少需要 2 个选项：" + title);
+                oRepo.deleteByQuestionId(nq.getId());
+                List<?> opts = (List<?>) optsObj;
                 for (int i = 0; i < opts.size(); i++) {
                     Map<?, ?> o = (Map<?, ?>) opts.get(i);
                     SurveyOption no = new SurveyOption();
@@ -128,7 +145,16 @@ public class SurveyReportService {
                 }
             }
         }
+        // 删除本次保存中被移除的旧题目及其选项
+        for (SurveyQuestion old : qRepo.findAll()) {
+            if (!keepIds.contains(old.getId())) { oRepo.deleteByQuestionId(old.getId()); qRepo.delete(old); }
+        }
         logService.log("UPDATE", "满意度问卷", "保存题目");
+    }
+    /** 作答与题目匹配：优先 questionId，历史题目重建导致 ID 变化时按题干兜底 */
+    private boolean answerMatches(SurveyQuestion q, Map<String, Object> a) {
+        if (String.valueOf(q.getId()).equals(String.valueOf(a.get("questionId")))) return true;
+        return a.get("title") != null && q.getTitle() != null && q.getTitle().trim().equals(String.valueOf(a.get("title")).trim());
     }
     // ---------- 推送与回收 ----------
     public SurveyPush push(Long patientId) { return push(patientId, null, false); }
@@ -225,7 +251,7 @@ public class SurveyReportService {
                 double sum = 0; int cnt = 0;
                 for (SurveyPush p : submitted) {
                     for (Map<String, Object> a : parse(p.getAnswers())) {
-                        if (String.valueOf(q.getId()).equals(String.valueOf(a.get("questionId"))) && a.get("score") != null) {
+                        if (answerMatches(q, a) && a.get("score") != null) {
                             sum += Double.parseDouble(String.valueOf(a.get("score"))); cnt++;
                             String label = String.valueOf(a.get("label"));
                             dist.merge(label, 1, Integer::sum);
@@ -238,7 +264,7 @@ public class SurveyReportService {
             } else {
                 for (SurveyPush p : submitted) {
                     for (Map<String, Object> a : parse(p.getAnswers())) {
-                        if (String.valueOf(q.getId()).equals(String.valueOf(a.get("questionId")))) {
+                        if (answerMatches(q, a)) {
                             String text = a.get("text") == null ? "" : String.valueOf(a.get("text")).trim();
                             if (!text.isBlank()) {
                                 Map<String, Object> s = new LinkedHashMap<>();
