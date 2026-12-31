@@ -7,6 +7,7 @@ import com.stoma.entity.*;
 import com.stoma.repo.*;
 import com.stoma.service.EduService;
 import com.stoma.service.LogService;
+import com.stoma.service.PermissionService;
 import com.stoma.service.PatientService;
 import org.springframework.web.bind.annotation.*;
 import java.util.*;
@@ -21,11 +22,12 @@ public class EduController {
     private final PatientService patientService;
     private final LogService logService;
     public EduController(EduService eduService, EduArticleRepo articleRepo, EduReadRepo readRepo, DischargeEduRepo dischargeRepo,
-                         PatientRepo patientRepo, PatientService patientService, LogService logService) {
+                         PatientRepo patientRepo, PatientService patientService, LogService logService, PermissionService permService) {
         this.eduService = eduService; this.articleRepo = articleRepo; this.readRepo = readRepo; this.dischargeRepo = dischargeRepo;
-        this.patientRepo = patientRepo; this.patientService = patientService; this.logService = logService;
+        this.patientRepo = patientRepo; this.patientService = patientService; this.logService = logService; this.permService = permService;
     }
-    private void requireHead() { if (!AuthContext.isHead()) { logService.log("AUTH", "越权访问宣教管理", "拒绝"); throw new BizException(403, "仅科室负责人可操作"); } }
+    private final PermissionService permService;
+    private void requireHead() { permService.require("edu:manage"); }
     private Patient me() {
         SysUser u = AuthContext.require();
         return patientRepo.findAll().stream().filter(p -> u.getId().equals(p.getUserId())).findFirst().orElseThrow(() -> new BizException("患者档案不存在"));

@@ -6,6 +6,7 @@ import com.stoma.config.AuthContext;
 import com.stoma.entity.*;
 import com.stoma.repo.*;
 import com.stoma.service.LogService;
+import com.stoma.service.PermissionService;
 import org.springframework.web.bind.annotation.*;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -17,10 +18,11 @@ public class ActivityController {
     private final ActivitySignupRepo signupRepo;
     private final PatientRepo patientRepo;
     private final LogService logService;
-    public ActivityController(ActivityRepo activityRepo, ActivitySignupRepo signupRepo, PatientRepo patientRepo, LogService logService) {
-        this.activityRepo = activityRepo; this.signupRepo = signupRepo; this.patientRepo = patientRepo; this.logService = logService;
+    public ActivityController(ActivityRepo activityRepo, ActivitySignupRepo signupRepo, PatientRepo patientRepo, LogService logService, PermissionService permService) {
+        this.activityRepo = activityRepo; this.signupRepo = signupRepo; this.patientRepo = patientRepo; this.logService = logService; this.permService = permService;
     }
-    private void requireHead() { if (!AuthContext.isHead()) { logService.log("AUTH", "越权管理公益活动", "拒绝"); throw new BizException(403, "仅科室负责人可操作"); } }
+    private final PermissionService permService;
+    private void requireHead() { permService.require("activity:manage"); }
     private void requireStaff() { String r = AuthContext.require().getRole(); if (!"HEAD".equals(r) && !"DOCTOR".equals(r)) throw new BizException(403, "无权限"); }
     private Patient me() {
         SysUser u = AuthContext.require();

@@ -6,6 +6,7 @@ import com.stoma.config.AuthContext;
 import com.stoma.entity.*;
 import com.stoma.repo.*;
 import com.stoma.service.*;
+import com.stoma.service.PermissionService;
 import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -21,11 +22,12 @@ public class AiController {
     private final FollowupRecordRepo recordRepo;
     private final LogService logService;
     public AiController(AiConsultService ai, AiKnowledgeRepo knowledgeRepo, QaRecordRepo qaRepo, TicketRepo ticketRepo,
-                        PatientRepo patientRepo, FollowupRecordRepo recordRepo, LogService logService) {
+                        PatientRepo patientRepo, FollowupRecordRepo recordRepo, LogService logService, PermissionService permService) {
         this.ai = ai; this.knowledgeRepo = knowledgeRepo; this.qaRepo = qaRepo; this.ticketRepo = ticketRepo;
-        this.patientRepo = patientRepo; this.recordRepo = recordRepo; this.logService = logService;
+        this.patientRepo = patientRepo; this.recordRepo = recordRepo; this.logService = logService; this.permService = permService;
     }
-    private void requireHead() { if (!AuthContext.isHead()) { logService.log("AUTH", "越权访问AI配置/知识库", "拒绝"); throw new BizException(403, "仅科室负责人可操作"); } }
+    private final PermissionService permService;
+    private void requireHead() { permService.require("ai:manage"); }
     private Patient me() {
         SysUser u = AuthContext.require();
         return patientRepo.findAll().stream().filter(p -> u.getId().equals(p.getUserId())).findFirst().orElseThrow(() -> new BizException("患者档案不存在"));

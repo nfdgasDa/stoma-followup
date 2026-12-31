@@ -6,6 +6,7 @@ import com.stoma.config.AuthContext;
 import com.stoma.entity.*;
 import com.stoma.repo.*;
 import com.stoma.service.LogService;
+import com.stoma.service.PermissionService;
 import com.stoma.service.SurveyReportService;
 import org.springframework.web.bind.annotation.*;
 import java.util.*;
@@ -17,10 +18,11 @@ public class SurveyController {
     private final PatientRepo patientRepo;
     private final FollowupPlanRepo planRepo;
     private final LogService logService;
-    public SurveyController(SurveyReportService sv, SurveyPushRepo pushRepo, PatientRepo patientRepo, FollowupPlanRepo planRepo, LogService logService) {
-        this.sv = sv; this.pushRepo = pushRepo; this.patientRepo = patientRepo; this.planRepo = planRepo; this.logService = logService;
+    public SurveyController(SurveyReportService sv, SurveyPushRepo pushRepo, PatientRepo patientRepo, FollowupPlanRepo planRepo, LogService logService, PermissionService permService) {
+        this.sv = sv; this.pushRepo = pushRepo; this.patientRepo = patientRepo; this.planRepo = planRepo; this.logService = logService; this.permService = permService;
     }
-    private void requireHead() { if (!AuthContext.isHead()) { logService.log("AUTH", "越权管理满意度问卷", "拒绝"); throw new BizException(403, "仅科室负责人可操作"); } }
+    private final PermissionService permService;
+    private void requireHead() { permService.require("survey:manage"); }
     private Patient me() {
         SysUser u = AuthContext.require();
         return patientRepo.findAll().stream().filter(p -> u.getId().equals(p.getUserId())).findFirst().orElseThrow(() -> new BizException("患者档案不存在"));

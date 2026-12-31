@@ -1,5 +1,67 @@
 <template>
   <div class="page">
+    <template v-if="isHead">
+      <div class="page-title">统计概览 <span class="muted" style="font-weight:400">（全科随访运行情况）</span></div>
+      <div class="stat-grid admin-kpi" v-loading="ovLoading">
+        <div class="stat card" v-for="c in adminCards" :key="c.label">
+          <div class="num" :style="{ color: c.color }">{{ c.value }}</div>
+          <div class="label">{{ c.label }}</div>
+        </div>
+      </div>
+      <div class="card mt12">
+        <div class="flex mb12">
+          <div class="grow" style="font-weight:600">各时点随访完成率（达标线 85%）</div>
+          <el-button size="small" @click="loadOverview">刷新</el-button>
+        </div>
+        <div class="bars" v-if="ov">
+          <div class="bar-col" v-for="t in ov.timepoints" :key="t.timepoint">
+            <div class="bar-val">{{ t.rate == null ? '—' : t.rate + '%' }}</div>
+            <div class="bar-track">
+              <div class="bar-fill" :class="{ low: t.rate != null && t.rate < 85 }" :style="{ height: (t.rate || 0) + '%' }"></div>
+              <div class="bar-line" style="bottom:85%"></div>
+            </div>
+            <div class="bar-label">{{ t.timepoint }}</div>
+            <div class="bar-sub">{{ t.done }}/{{ t.total }}</div>
+          </div>
+        </div>
+        <div class="muted mt8">完成率 = 已完成计划数 ÷ 应完成计划数；补录记录计入完成但不计入按时完成。</div>
+      </div>
+      <div class="two-col mt12">
+        <div class="card">
+          <div class="sec-title">近 6 个月按时完成率</div>
+          <el-table :data="ov ? ov.trend : []" size="small">
+            <el-table-column prop="month" label="月份" width="70" />
+            <el-table-column prop="total" label="应随访" width="80" />
+            <el-table-column prop="done" label="已完成" width="80" />
+            <el-table-column label="完成率"><template #default="{ row }">{{ row.rate == null ? '—' : row.rate + '%' }}</template></el-table-column>
+            <el-table-column label="按时完成率"><template #default="{ row }">{{ row.onTimeRate == null ? '—' : row.onTimeRate + '%' }}</template></el-table-column>
+          </el-table>
+        </div>
+        <div class="card">
+          <div class="sec-title">医护人员随访完成情况</div>
+          <el-table :data="ov ? ov.staffStats : []" size="small" empty-text="暂无随访计划">
+            <el-table-column prop="name" label="医护人员" width="100" />
+            <el-table-column prop="total" label="应随访" width="80" />
+            <el-table-column prop="done" label="已完成" width="80" />
+            <el-table-column label="完成率" width="90"><template #default="{ row }">{{ row.rate }}%</template></el-table-column>
+            <el-table-column label="状态"><template #default="{ row }"><el-tag size="small" :type="row.rate >= 85 ? 'success' : 'warning'">{{ row.rate >= 85 ? '达标' : '需关注' }}</el-tag></template></el-table-column>
+          </el-table>
+        </div>
+      </div>
+      <div class="card mt12" v-if="ov">
+        <div class="sec-title">今日动态</div>
+        <div class="kpi-row">
+          <div class="kpi"><b>{{ ov.today.newPatients }}</b><span>今日新增患者</span></div>
+          <div class="kpi"><b>{{ ov.today.doneFollowups }}</b><span>今日完成随访</span></div>
+          <div class="kpi"><b style="color:#f56c6c">{{ ov.today.warnings }}</b><span>今日新增预警</span></div>
+          <div class="kpi"><b>{{ ov.pendingWarnings }}</b><span>待处理预警</span></div>
+          <div class="kpi"><b>{{ ov.monthFollowups }}</b><span>本月完成随访</span></div>
+          <div class="kpi"><b>{{ ov.satisfactionSample }}</b><span>有效满意度样本</span></div>
+        </div>
+        <div class="muted mt8">满意度均分仅在有效样本不少于 5 时展示；手机号默认脱敏，导出与查看完整号码写入操作日志。</div>
+      </div>
+    </template>
+    <template v-else>
     <div class="page-title">工作台</div>
     <div class="stat-grid">
       <div class="stat card" v-for="c in cards" :key="c.key" @click="go(c)">
@@ -44,6 +106,7 @@
         <div class="kpi"><b>{{ stats.satisfactionAvg ?? '—' }}</b><span>满意度均分</span></div>
       </div>
     </div>
+    </template>
   </div>
 </template>
 <script setup>
@@ -54,6 +117,29 @@ import { get } from '../api'
 const router = useRouter()
 const isHead = JSON.parse(localStorage.getItem('user_staff') || '{}').role === 'HEAD'
 const loading = ref(false)
+const ovLoading = ref(false)
+const ov = ref(null)
+const adminCards = reactive([
+  { label: '在管患者', value: 0, color: '#409eff' },
+  { label: '本月新增', value: 0, color: '#7c5cff' },
+  { label: '绑定率', value: '0%', color: '#0f6e6e' },
+  { label: '待处理预警', value: 0, color: '#f56c6c' },
+  { label: '满意度均分', value: '—', color: '#e6a23c' },
+  { label: '本月随访量', value: 0, color: '#67c23a' }
+])
+async function loadOverview() {
+  ovLoading.value = true
+  try {
+    const d = await get('/api/admin/overview')
+    ov.value = d
+    Object.assign(adminCards[0], { value: d.totalPatients })
+    Object.assign(adminCards[1], { value: d.newThisMonth })
+    Object.assign(adminCards[2], { value: d.bindRate + '%' })
+    Object.assign(adminCards[3], { value: d.pendingWarnings })
+    Object.assign(adminCards[4], { value: d.satisfactionAvg == null ? '—' : d.satisfactionAvg })
+    Object.assign(adminCards[5], { value: d.monthFollowups })
+  } catch (e) { console.error(e) } finally { ovLoading.value = false }
+}
 const summary = reactive({ TODAY: 0, TOMORROW: 0, OVERDUE: 0, RISK: 0, DONE: 0, pendingTickets: 0, list: [] })
 const stats = ref(null)
 const range = ref([])
@@ -83,7 +169,7 @@ async function loadStats() {
   const [from, to] = range.value || []
   stats.value = await get('/api/dashboard/stats', { from, to })
 }
-onMounted(() => { load(); loadStats() })
+onMounted(() => { if (isHead) loadOverview(); else { load(); loadStats() } })
 </script>
 <style scoped>
 .stat-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
@@ -103,4 +189,30 @@ onMounted(() => { load(); loadStats() })
   .kpi { padding: 10px 6px; }
   .kpi b { font-size: 18px; }
 }
+.admin-kpi { grid-template-columns: repeat(6, 1fr); }
+.sec-title { font-weight: 600; margin-bottom: 10px; }
+.bars { display: flex; align-items: flex-end; gap: 24px; padding: 8px 12px 0; height: 220px; }
+.bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; }
+.bar-val { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.bar-track { position: relative; flex: 1; width: 42px; background: #f0f3f7; border-radius: 4px 4px 0 0; overflow: visible; display: flex; align-items: flex-end; }
+.bar-fill { width: 100%; background: #0f6e6e; border-radius: 4px 4px 0 0; min-height: 2px; }
+.bar-fill.low { background: #e6a23c; }
+.bar-line { position: absolute; left: -6px; right: -6px; border-top: 1px dashed #f56c6c; }
+.bar-label { margin-top: 6px; font-weight: 600; }
+.bar-sub { font-size: 12px; color: #909399; }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 900px) { .admin-kpi { grid-template-columns: repeat(2, 1fr); } .two-col { grid-template-columns: 1fr; } .bars { gap: 8px; } }
+.admin-kpi { grid-template-columns: repeat(6, 1fr); }
+.sec-title { font-weight: 600; margin-bottom: 10px; }
+.bars { display: flex; align-items: flex-end; gap: 24px; padding: 8px 12px 0; height: 220px; }
+.bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; }
+.bar-val { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.bar-track { position: relative; flex: 1; width: 42px; background: #f0f3f7; border-radius: 4px 4px 0 0; overflow: visible; display: flex; align-items: flex-end; }
+.bar-fill { width: 100%; background: #0f6e6e; border-radius: 4px 4px 0 0; min-height: 2px; }
+.bar-fill.low { background: #e6a23c; }
+.bar-line { position: absolute; left: -6px; right: -6px; border-top: 1px dashed #f56c6c; }
+.bar-label { margin-top: 6px; font-weight: 600; }
+.bar-sub { font-size: 12px; color: #909399; }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 900px) { .admin-kpi { grid-template-columns: repeat(2, 1fr); } .two-col { grid-template-columns: 1fr; } .bars { gap: 8px; } }
 </style>

@@ -1,7 +1,10 @@
 <template>
   <div class="page">
-    <div class="page-title">随访量表</div>
-    <div class="card" v-loading="loading">
+    <div class="page-title">随访量表 <span class="muted" style="font-weight:400">（量表与题目 · 评分规则与映射）</span></div>
+    <div class="card">
+      <el-tabs v-model="tab">
+        <el-tab-pane label="量表与题目" name="scales">
+    <div v-loading="loading">
       <div class="muted mb12">量表按随访时点自动匹配：D0 出院前评估、D7 健康教育效果、D30 自我护理能力、D90 心理社会、D180 原发病监测。已有随访记录的量表不可修改题目。</div>
       <el-collapse v-model="active">
         <el-collapse-item v-for="s in list" :key="s.scale.id" :name="s.scale.id">
@@ -23,12 +26,49 @@
               </template>
             </el-table-column>
           </el-table>
-          <div class="mt12" v-if="isHead">
+          <div class="mt12" v-if="canManage">
             <el-button size="small" @click="openEdit(s.scale, s.questions)">编辑题目</el-button>
             <el-button size="small" type="danger" plain @click="remove(s.scale)">删除量表</el-button>
           </div>
         </el-collapse-item>
       </el-collapse>
+    </div>
+        </el-tab-pane>
+        <el-tab-pane label="评分规则与映射" name="rules">
+          <div v-if="rules" v-loading="rulesLoading">
+            <div class="flex gap8 mb12" style="align-items:center;flex-wrap:wrap">
+              <span>掌握率达标线（良好/一般分界）</span>
+              <el-input-number v-model="ruleForm.passRate" :min="0.1" :max="1" :step="0.05" :precision="2" size="small" :disabled="!canManage" />
+              <span style="margin-left:12px">预警阈值（低于则生成预警）</span>
+              <el-input-number v-model="ruleForm.warnRate" :min="0.1" :max="0.95" :step="0.05" :precision="2" size="small" :disabled="!canManage" />
+              <el-button v-if="canManage" type="primary" size="small" @click="saveRules">保存规则</el-button>
+              <span class="muted">完成率 / 按时完成率统计口径：完成数 ÷ 应完成数；补录计入完成但不计入按时完成</span>
+            </div>
+            <el-table :data="rules.mappings" size="small">
+              <el-table-column prop="timepoint" label="随访时点" width="90" />
+              <el-table-column prop="scaleName" label="默认量表" width="170" />
+              <el-table-column prop="code" label="量表编码" width="110" />
+              <el-table-column prop="maxScore" label="满分" width="70" />
+              <el-table-column prop="questionCount" label="题数" width="70" />
+              <el-table-column label="判定区间" min-width="200">
+                <template #default="{ row }">
+                  <span class="opt-chip">良好 ≥ {{ pct(ruleForm.passRate) }}</span>
+                  <span class="opt-chip">一般 {{ pct(ruleForm.warnRate) }}～{{ pct(ruleForm.passRate) }}</span>
+                  <span class="opt-chip warn">需强化 &lt; {{ pct(ruleForm.warnRate) }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="预警症状清单" min-width="220">
+                <template #default="{ row }">
+                  <template v-if="row.warningSymptoms && row.warningSymptoms.length">
+                    <el-tag v-for="(w, i) in row.warningSymptoms" :key="i" size="small" type="danger" style="margin:2px 4px 2px 0">{{ w }}</el-tag>
+                  </template>
+                  <span v-else class="muted">—</span>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+        </el-tab-pane>
+      </el-tabs>
     </div>
 
     <el-dialog v-model="dlg" :title="`编辑题目 · ${form.name}`" width="760px">
@@ -63,6 +103,11 @@ import { get, put, del } from '../api'
 
 const user = JSON.parse(localStorage.getItem('user_staff') || '{}')
 const isHead = user.role === 'HEAD'
+const canManage = isHead || (user.permissions || []).includes('scale:manage')
+const tab = ref('scales')
+const rules = ref(null)
+const rulesLoading = ref(false)
+const ruleForm = reactive({ passRate: 0.8, warnRate: 0.6 })
 const list = ref([])
 const active = ref([])
 const loading = ref(false)
@@ -100,7 +145,21 @@ async function remove(scale) {
     load()
   } catch (e) { if (e !== 'cancel' && e?.message) ElMessage.error(e.message) }
 }
-onMounted(load)
+const pct = v => Math.round(Number(v || 0) * 100) + '%'
+async function loadRules() {
+  rulesLoading.value = true
+  try {
+    rules.value = await get('/api/admin/rules')
+    ruleForm.passRate = Number(rules.value.passRate); ruleForm.warnRate = Number(rules.value.warnRate)
+  } catch (e) { ElMessage.error(e.message) } finally { rulesLoading.value = false }
+}
+async function saveRules() {
+  try {
+    rules.value = await put('/api/admin/rules', { passRate: ruleForm.passRate, warnRate: ruleForm.warnRate })
+    ElMessage.success('评分规则已保存，新提交的随访按新阈值判定')
+  } catch (e) { ElMessage.error(e.message) }
+}
+onMounted(() => { load(); loadRules() })
 </script>
 <style scoped>
 .opt-chip { display: inline-block; background: #f4f4f5; border-radius: 10px; padding: 1px 8px; margin: 1px 4px 1px 0; font-size: 12px; }

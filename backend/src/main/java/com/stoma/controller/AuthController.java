@@ -5,6 +5,7 @@ import com.stoma.config.AuthContext;
 import com.stoma.config.TokenStore;
 import com.stoma.entity.SysUser;
 import com.stoma.service.AuthService;
+import com.stoma.service.PermissionService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.*;
 import java.util.HashMap;
@@ -15,13 +16,14 @@ import java.util.Map;
 public class AuthController {
     private final AuthService authService;
     private final TokenStore tokenStore;
-    public AuthController(AuthService authService, TokenStore tokenStore) { this.authService = authService; this.tokenStore = tokenStore; }
+    private final PermissionService permService;
+    public AuthController(AuthService authService, TokenStore tokenStore, PermissionService permService) { this.authService = authService; this.tokenStore = tokenStore; this.permService = permService; }
     @PostMapping("/login")
     public ApiResult<Map<String, Object>> login(@RequestBody Map<String, String> body) {
         SysUser u = authService.login(body.get("username"), body.get("password"));
         Map<String, Object> data = new HashMap<>();
         data.put("token", authService.issue(u));
-        data.put("user", view(u));
+        data.put("user", viewWithPerms(u));
         return ApiResult.ok(data);
     }
     @PostMapping("/logout")
@@ -30,7 +32,12 @@ public class AuthController {
         return ApiResult.ok();
     }
     @GetMapping("/me")
-    public ApiResult<Map<String, Object>> me() { return ApiResult.ok(view(AuthContext.require())); }
+    public ApiResult<Map<String, Object>> me() { return ApiResult.ok(viewWithPerms(AuthContext.require())); }
+    private Map<String, Object> viewWithPerms(SysUser u) {
+        Map<String, Object> m = view(u);
+        m.put("permissions", permService.permissionsFor(u.getRole()));
+        return m;
+    }
     @PostMapping("/change-password")
     public ApiResult<Void> changePwd(@RequestBody Map<String, String> body) {
         authService.changePassword(AuthContext.require(), body.get("oldPassword"), body.get("newPassword"));

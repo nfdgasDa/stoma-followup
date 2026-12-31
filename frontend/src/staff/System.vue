@@ -25,17 +25,49 @@
             <el-table-column prop="staffNo" label="工号" width="80" />
             <el-table-column prop="title" label="职称" width="110" />
             <el-table-column prop="phone" label="手机号" width="120" />
-            <el-table-column label="状态" width="80">
-              <template #default="{ row }"><el-tag size="small" :type="row.status === 'ACTIVE' ? 'success' : 'danger'">{{ row.status === 'ACTIVE' ? '启用' : '停用' }}</el-tag></template>
+            <el-table-column label="状态" width="120">
+              <template #default="{ row }">
+                <el-tag size="small" :type="row.status === 'ACTIVE' ? 'success' : 'danger'">{{ row.status === 'ACTIVE' ? '启用' : '停用' }}</el-tag>
+                <el-tag v-if="row.locked" size="small" type="warning" style="margin-left:4px">锁定</el-tag>
+              </template>
             </el-table-column>
-            <el-table-column label="操作" width="230">
+            <el-table-column label="操作" width="270">
               <template #default="{ row }">
                 <el-button link type="primary" @click="openUser(row)">编辑</el-button>
                 <el-button link type="warning" @click="resetPwd(row)">重置密码</el-button>
+                <el-button v-if="row.locked" link type="success" @click="unlockUser(row)">解锁</el-button>
                 <el-button link :type="row.status === 'ACTIVE' ? 'danger' : 'success'" @click="toggleUser(row)">{{ row.status === 'ACTIVE' ? '停用' : '启用' }}</el-button>
               </template>
             </el-table-column>
           </el-table>
+        </el-tab-pane>
+
+        <!-- 角色与权限 -->
+        <el-tab-pane label="角色与权限" name="roles">
+          <div v-loading="rolesLoading" class="roles-wrap">
+            <div class="roles-left">
+              <div v-for="r in rolesData.roles" :key="r.role" class="role-card" :class="{ active: r.role === selectedRole }" @click="selectRole(r)">
+                <div class="role-name">{{ r.label }}</div>
+                <div class="muted">{{ r.memberCount }} 人 · {{ r.permissions.length }} 项权限</div>
+              </div>
+              <div class="muted mt12" style="line-height:1.7">菜单权限决定侧栏可见项，操作权限决定配置与维护按钮是否可用；修改后写操作日志，已登录用户下次请求按新权限校验。科室负责人默认拥有全部权限且不可取消。</div>
+            </div>
+            <div class="roles-right">
+              <div class="flex mb12">
+                <b class="grow">{{ roleLabel(selectedRole) }} · 权限矩阵</b>
+                <el-button v-if="selectedRole !== 'HEAD'" type="primary" size="small" :loading="roleSaving" @click="saveRole">保存权限</el-button>
+                <span v-else class="muted">科室负责人固定全部权限</span>
+              </div>
+              <div class="perm-title">菜单权限</div>
+              <el-checkbox-group v-model="rolePerms" :disabled="selectedRole === 'HEAD'">
+                <el-checkbox v-for="m in rolesData.catalog.menus" :key="m.code" :value="m.code" :label="m.code">{{ m.label }}</el-checkbox>
+              </el-checkbox-group>
+              <div class="perm-title">操作权限</div>
+              <el-checkbox-group v-model="rolePerms" :disabled="selectedRole === 'HEAD'">
+                <el-checkbox v-for="o in rolesData.catalog.ops" :key="o.code" :value="o.code" :label="o.code">{{ o.label }}</el-checkbox>
+              </el-checkbox-group>
+            </div>
+          </div>
         </el-tab-pane>
 
         <!-- 医护人员管理 -->
@@ -56,13 +88,17 @@
             <el-table-column prop="title" label="职称" width="110" />
             <el-table-column prop="staffNo" label="工号" width="80" />
             <el-table-column prop="phone" label="手机号" width="120" />
-            <el-table-column label="状态" width="80">
-              <template #default="{ row }"><el-tag size="small" :type="row.status === 'ACTIVE' ? 'success' : 'danger'">{{ row.status === 'ACTIVE' ? '启用' : '停用' }}</el-tag></template>
+            <el-table-column label="状态" width="120">
+              <template #default="{ row }">
+                <el-tag size="small" :type="row.status === 'ACTIVE' ? 'success' : 'danger'">{{ row.status === 'ACTIVE' ? '启用' : '停用' }}</el-tag>
+                <el-tag v-if="row.locked" size="small" type="warning" style="margin-left:4px">锁定</el-tag>
+              </template>
             </el-table-column>
             <el-table-column label="操作" width="290">
               <template #default="{ row }">
                 <el-button link type="primary" @click="openUser(row)">编辑</el-button>
                 <el-button link type="warning" @click="resetPwd(row)">重置密码</el-button>
+                <el-button v-if="row.locked" link type="success" @click="unlockUser(row)">解锁</el-button>
                 <el-button link :type="row.status === 'ACTIVE' ? 'danger' : 'success'" @click="toggleStaff(row)">{{ row.status === 'ACTIVE' ? '停用' : '启用' }}</el-button>
               </template>
             </el-table-column>
@@ -103,11 +139,10 @@
             <el-table-column label="状态" width="80">
               <template #default="{ row }"><el-tag size="small" :type="row.status === 'ACTIVE' ? 'success' : 'danger'">{{ row.status === 'ACTIVE' ? '启用' : '停用' }}</el-tag></template>
             </el-table-column>
-            <el-table-column label="操作" width="170">
+            <el-table-column label="操作" width="130">
               <template #default="{ row }">
                 <el-button link type="primary" @click="openDept(row)">编辑</el-button>
                 <el-button link :type="row.status === 'ACTIVE' ? 'warning' : 'success'" @click="toggleDept(row)">{{ row.status === 'ACTIVE' ? '停用' : '启用' }}</el-button>
-                <el-button link type="danger" @click="removeDept(row)">删除</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -134,7 +169,7 @@
               <template #default="{ row }"><el-switch :model-value="row.enabled" @change="v => toggleDict(row, v)" /></template>
             </el-table-column>
             <el-table-column label="操作" width="90">
-              <template #default="{ row }"><el-button link type="danger" @click="removeDict(row)">删除</el-button></template>
+              <template #default="{ row }"><span class="muted">停用代替删除</span></template>
             </el-table-column>
           </el-table>
         </el-tab-pane>
@@ -155,10 +190,27 @@
             <el-table-column prop="target" label="对象" />
             <el-table-column prop="result" label="结果" width="180" />
             <el-table-column prop="ip" label="IP" width="120" />
+            <el-table-column label="操作" width="70">
+              <template #default="{ row }"><el-button link type="primary" @click="logDetail = row">详情</el-button></template>
+            </el-table-column>
           </el-table>
         </el-tab-pane>
       </el-tabs>
     </div>
+
+    <!-- 日志详情 -->
+    <el-dialog v-model="logDlg" title="操作日志详情" width="480px">
+      <el-descriptions v-if="logDetail" :column="1" size="small" border>
+        <el-descriptions-item label="日志编号">{{ logDetail.id }}</el-descriptions-item>
+        <el-descriptions-item label="时间">{{ fmtDate(logDetail.createdAt) }}</el-descriptions-item>
+        <el-descriptions-item label="操作人">{{ logDetail.userName || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="类型">{{ logDetail.type }}</el-descriptions-item>
+        <el-descriptions-item label="对象">{{ logDetail.target || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="结果">{{ logDetail.result || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="IP">{{ logDetail.ip || '—' }}</el-descriptions-item>
+      </el-descriptions>
+      <template #footer><el-button @click="logDlg = false">关闭</el-button></template>
+    </el-dialog>
 
     <!-- 用户/医护 新增编辑 -->
     <el-dialog v-model="uDlg" :title="uForm.id ? '编辑人员信息' : '新增人员'" width="500px">
@@ -173,7 +225,7 @@
         </el-form-item>
         <el-form-item label="工号"><el-input v-model="uForm.staffNo" /></el-form-item>
         <el-form-item label="职称"><el-input v-model="uForm.title" placeholder="如 主管护师 / 造口治疗师" /></el-form-item>
-        <el-form-item label="手机号"><el-input v-model="uForm.phone" maxlength="11" /></el-form-item>
+        <el-form-item label="手机号"><el-input v-model="uForm.phone" maxlength="11" :placeholder="uForm.id ? `留空保持不变（当前 ${editingPhone || '未设置'}）` : '11 位手机号'" /></el-form-item>
         <div class="muted" v-if="!uForm.id">初始密码 123456，首次登录须修改密码</div>
       </el-form>
       <template #footer>
@@ -218,10 +270,10 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { get, post, put, del, fmtDate } from '../api'
+import { get, post, put, fmtDate } from '../api'
 
 const route = useRoute()
-const TABS = ['users', 'staff', 'hospitals', 'depts', 'dicts', 'logs']
+const TABS = ['users', 'staff', 'hospitals', 'depts', 'roles', 'dicts', 'logs']
 const tab = ref(TABS.includes(route.query.tab) ? route.query.tab : 'users')
 const loading = ref(false)
 const orgLoading = ref(false)
@@ -232,6 +284,16 @@ const users = ref([])
 const uFilter = reactive({ keyword: '', role: '', status: '' })
 const uDlg = ref(false)
 const uForm = reactive({ id: null, username: '', realName: '', role: 'DOCTOR', deptId: null, staffNo: '', title: '', phone: '' })
+const editingPhone = ref('')
+
+// 角色与权限
+const rolesLoading = ref(false)
+const roleSaving = ref(false)
+const rolesData = reactive({ roles: [], catalog: { menus: [], ops: [] } })
+const selectedRole = ref('DOCTOR')
+const rolePerms = ref([])
+const logDlg = ref(false)
+const logDetail = ref(null)
 
 // 医护
 const staff = ref([])
@@ -273,7 +335,8 @@ async function loadStaff() {
   try { staff.value = await get('/api/admin/staff') } catch (e) { ElMessage.error(e.message) } finally { staffLoading.value = false }
 }
 function openUser(u) {
-  Object.assign(uForm, u ? { id: u.id, username: u.username, realName: u.realName, role: u.role, deptId: u.deptId, staffNo: u.staffNo, title: u.title, phone: u.phone }
+  editingPhone.value = u?.phone || ''
+  Object.assign(uForm, u ? { id: u.id, username: u.username, realName: u.realName, role: u.role, deptId: u.deptId, staffNo: u.staffNo, title: u.title, phone: '' }
     : { id: null, username: '', realName: '', role: 'DOCTOR', deptId: depts.value[0]?.id || null, staffNo: '', title: '', phone: '' })
   uDlg.value = true
 }
@@ -297,6 +360,27 @@ async function resetPwd(u) {
 }
 async function toggleUser(u) {
   try { await post(`/api/admin/users/${u.id}/toggle`); ElMessage.success(u.status === 'ACTIVE' ? '已停用' : '已启用'); loadUsers() } catch (e) { ElMessage.error(e.message) }
+}
+async function unlockUser(u) {
+  try { await post(`/api/admin/users/${u.id}/unlock`); ElMessage.success('已解锁'); loadUsers(); loadStaff() } catch (e) { ElMessage.error(e.message) }
+}
+async function loadRoles() {
+  rolesLoading.value = true
+  try {
+    const d = await get('/api/admin/roles')
+    rolesData.roles = d.roles; rolesData.catalog = d.catalog
+    const cur = rolesData.roles.find(r => r.role === selectedRole.value) || rolesData.roles[1] || rolesData.roles[0]
+    if (cur) selectRole(cur)
+  } catch (e) { ElMessage.error(e.message) } finally { rolesLoading.value = false }
+}
+function selectRole(r) { selectedRole.value = r.role; rolePerms.value = [...(r.permissions || [])] }
+async function saveRole() {
+  roleSaving.value = true
+  try {
+    await put(`/api/admin/roles/${selectedRole.value}`, { permissions: rolePerms.value })
+    ElMessage.success('权限已保存，即时生效')
+    await loadRoles()
+  } catch (e) { ElMessage.error(e.message) } finally { roleSaving.value = false }
 }
 async function toggleStaff(u) {
   try { await post(`/api/admin/users/${u.id}/toggle`); ElMessage.success(u.status === 'ACTIVE' ? '已停用' : '已启用'); loadStaff(); loadUsers() } catch (e) { ElMessage.error(e.message) }
@@ -343,14 +427,6 @@ async function toggleDept(d) {
     loadOrg()
   } catch (e) { ElMessage.error(e.message) }
 }
-async function removeDept(d) {
-  try {
-    await ElMessageBox.confirm(`删除科室「${d.name}」？`, '提示', { type: 'warning' })
-    await del(`/api/admin/departments/${d.id}`)
-    ElMessage.success('已删除')
-    loadOrg()
-  } catch (e) { if (e !== 'cancel' && e?.message) ElMessage.error(e.message) }
-}
 
 async function loadDicts() {
   try { dicts.value = await get('/api/admin/dicts', { type: dictType.value || undefined }) } catch (e) { ElMessage.error(e.message) }
@@ -367,14 +443,6 @@ async function addDict() {
 async function toggleDict(row, v) {
   try { await put(`/api/admin/dicts/${row.id}`, { enabled: v }); ElMessage.success('已更新'); loadDicts() } catch (e) { ElMessage.error(e.message) }
 }
-async function removeDict(row) {
-  try {
-    await ElMessageBox.confirm(`删除字典项「${row.label}」？`, '提示', { type: 'warning' })
-    await del(`/api/admin/dicts/${row.id}`)
-    ElMessage.success('已删除')
-    loadDicts()
-  } catch (e) { if (e !== 'cancel' && e?.message) ElMessage.error(e.message) }
-}
 async function loadLogs() {
   const [from, to] = logRange.value || []
   try { logs.value = await get('/api/admin/logs', { userName: logFilter.userName || undefined, type: logFilter.type || undefined, from: from || undefined, to: to || undefined }) } catch (e) { ElMessage.error(e.message) }
@@ -382,6 +450,7 @@ async function loadLogs() {
 function onTab(name) {
   if (name === 'staff') loadStaff()
   if (name === 'hospitals' || name === 'depts') loadOrg()
+  if (name === 'roles') loadRoles()
   if (name === 'dicts') loadDicts()
   if (name === 'logs') loadLogs()
 }
@@ -391,8 +460,17 @@ function switchTab(name) {
   if (name === 'users') loadUsers(); else onTab(name)
 }
 watch(() => route.query.tab, (t) => { if (t && t !== tab.value) switchTab(t) })
+watch(logDetail, (v) => { logDlg.value = !!v })
 onMounted(() => { loadOrg().then(() => switchTab(tab.value)) })
 </script>
 
 <style scoped>
+.roles-wrap { display: grid; grid-template-columns: 240px 1fr; gap: 20px; }
+.roles-left { border-right: 1px solid #ebeef5; padding-right: 16px; }
+.role-card { border: 1px solid #e4e7ed; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; cursor: pointer; transition: .15s; }
+.role-card:hover { border-color: #409eff; }
+.role-card.active { border-color: #409eff; background: #ecf5ff; }
+.role-name { font-weight: 600; margin-bottom: 2px; }
+.roles-right .perm-title { font-weight: 600; margin: 12px 0 8px; font-size: 13px; }
+@media (max-width: 768px) { .roles-wrap { grid-template-columns: 1fr; } .roles-left { border-right: none; padding-right: 0; } }
 </style>

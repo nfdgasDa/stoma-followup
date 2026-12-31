@@ -6,11 +6,17 @@ import com.stoma.config.AuthContext;
 import com.stoma.entity.*;
 import com.stoma.repo.*;
 import com.stoma.service.LogService;
+import com.stoma.service.PermissionService;
+import com.stoma.service.RuleService;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/admin")
@@ -25,12 +31,22 @@ public class AdminController {
     private final SurgeryInfoRepo surgeryRepo;
     private final FollowupPlanRepo planRepo;
     private final PasswordEncoder encoder;
+    private final PermissionService permService;
+    private final RuleService ruleService;
+    private final WarningRecordRepo warningRepo;
+    private final BindingRepo bindingRepo;
+    private final SurveyPushRepo surveyPushRepo;
+    private final ObjectMapper mapper = new ObjectMapper();
     public AdminController(SysUserRepo userRepo, HospitalRepo hospitalRepo, DepartmentRepo deptRepo, DictItemRepo dictRepo,
                            OperationLogRepo logRepo, LogService logService, PatientRepo patientRepo,
-                           SurgeryInfoRepo surgeryRepo, FollowupPlanRepo planRepo, PasswordEncoder encoder) {
+                           SurgeryInfoRepo surgeryRepo, FollowupPlanRepo planRepo, PasswordEncoder encoder,
+                           PermissionService permService, RuleService ruleService, WarningRecordRepo warningRepo,
+                           BindingRepo bindingRepo, SurveyPushRepo surveyPushRepo) {
         this.userRepo = userRepo; this.hospitalRepo = hospitalRepo; this.deptRepo = deptRepo; this.dictRepo = dictRepo;
         this.logRepo = logRepo; this.logService = logService; this.patientRepo = patientRepo;
         this.surgeryRepo = surgeryRepo; this.planRepo = planRepo; this.encoder = encoder;
+        this.permService = permService; this.ruleService = ruleService; this.warningRepo = warningRepo;
+        this.bindingRepo = bindingRepo; this.surveyPushRepo = surveyPushRepo;
     }
     private void requireHead() { if (!AuthContext.isHead()) { logService.log("AUTH", "越权访问管理接口", "拒绝"); throw new BizException(403, "无权限：仅科室负责人可操作"); } }
 
@@ -42,6 +58,7 @@ public class AdminController {
         requireHead();
         if (in.getName() == null || in.getName().isBlank()) throw new BizException("医院名称必填");
         in.setId(null);
+        if (in.getStatus() == null || in.getStatus().isBlank()) in.setStatus("ACTIVE");
         Hospital saved = hospitalRepo.save(in);
         logService.log("CREATE", "医院:" + saved.getName(), "成功");
         return ApiResult.ok(saved);
@@ -52,6 +69,11 @@ public class AdminController {
         Hospital h = hospitalRepo.findById(id).orElseThrow(() -> new BizException("医院不存在"));
         if (in.getName() == null || in.getName().isBlank()) throw new BizException("医院名称必填");
         h.setName(in.getName()); h.setLevel(in.getLevel()); h.setAddress(in.getAddress()); h.setPhone(in.getPhone());
+        if (in.getStatus() != null && !in.getStatus().isBlank()) {
+            if ("DISABLED".equals(in.getStatus()) && deptRepo.findAll().stream().anyMatch(d -> id.equals(d.getHospitalId())))
+                throw new BizException("该医院下存在科室，不可停用");
+            h.setStatus(in.getStatus());
+        }
         logService.log("UPDATE", "医院:" + id, "成功");
         return ApiResult.ok(hospitalRepo.save(h));
     }
@@ -78,7 +100,14 @@ public class AdminController {
             d.setName(in.getName());
         }
         if (in.getIntro() != null) d.setIntro(in.getIntro());
-        if (in.getStatus() != null) d.setStatus(in.getStatus());
+        if (in.getStatus() != null) {
+            if ("DISABLED".equals(in.getStatus()) && !"DISABLED".equals(d.getStatus())) {
+                boolean hasStaff = userRepo.findAll().stream().anyMatch(u -> id.equals(u.getDeptId()) && "ACTIVE".equals(u.getStatus()) && !"PATIENT".equals(u.getRole()));
+                boolean hasPatient = patientRepo.findAll().stream().anyMatch(p -> id.equals(p.getDeptId()) && "ACTIVE".equals(p.getStatus()));
+                if (hasStaff || hasPatient) throw new BizException("该科室下存在在职医护或在管患者，不可停用");
+            }
+            d.setStatus(in.getStatus());
+        }
         if (in.getHospitalId() != null) d.setHospitalId(in.getHospitalId());
         Department saved = deptRepo.save(d);
         logService.log("UPDATE", "科室:" + saved.getName(), "成功");
@@ -138,7 +167,7 @@ public class AdminController {
         if (in.getRealName() != null) u.setRealName(in.getRealName());
         if (in.getRole() != null && !in.getRole().isBlank()) u.setRole(in.getRole());
         if (in.getDeptId() != null) u.setDeptId(in.getDeptId());
-        if (in.getPhone() != null) u.setPhone(in.getPhone());
+        if (in.getPhone() != null && !in.getPhone().isBlank() && !in.getPhone().contains("*")) u.setPhone(in.getPhone());
         if (in.getTitle() != null) u.setTitle(in.getTitle());
         if (in.getStaffNo() != null && !in.getStaffNo().equals(u.getStaffNo())) {
             if (userRepo.findAll().stream().anyMatch(x -> in.getStaffNo().equals(x.getStaffNo()))) throw new BizException("工号已存在");
@@ -170,7 +199,9 @@ public class AdminController {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", u.getId()); m.put("username", u.getUsername()); m.put("realName", u.getRealName());
         m.put("role", u.getRole()); m.put("deptId", u.getDeptId()); m.put("status", u.getStatus());
-        m.put("phone", u.getPhone()); m.put("staffNo", u.getStaffNo()); m.put("title", u.getTitle());
+        m.put("phone", maskPhone(u.getPhone())); m.put("staffNo", u.getStaffNo()); m.put("title", u.getTitle());
+        boolean locked = u.getLockedUntil() != null && u.getLockedUntil().isAfter(LocalDateTime.now());
+        m.put("locked", locked); m.put("lockedUntil", locked ? u.getLockedUntil() : null);
         m.put("deptName", u.getDeptId() == null ? null : deptRepo.findById(u.getDeptId()).map(Department::getName).orElse(null));
         m.put("mustChangePwd", u.getMustChangePwd());
         return m;
@@ -230,5 +261,144 @@ public class AdminController {
         LocalDateTime f = from == null || from.isBlank() ? null : LocalDate.parse(from).atStartOfDay();
         LocalDateTime t = to == null || to.isBlank() ? null : LocalDate.parse(to).atTime(23, 59, 59);
         return ApiResult.ok(logRepo.search(userName, type, f, t));
+    }
+
+    private String maskPhone(String p) {
+        if (p == null || p.length() < 7) return p;
+        return p.substring(0, 3) + "****" + p.substring(p.length() - 4);
+    }
+
+    // ---- 角色与权限（P-07） ----
+    @GetMapping("/roles")
+    public ApiResult<Map<String, Object>> roles() {
+        requireHead();
+        Map<String, Object> out = permService.rolesView();
+        List<Map<String, Object>> list = (List<Map<String, Object>>) out.get("roles");
+        for (Map<String, Object> r : list) {
+            String role = String.valueOf(r.get("role"));
+            long cnt = "PATIENT".equals(role)
+                    ? userRepo.findAll().stream().filter(u -> "PATIENT".equals(u.getRole())).count()
+                    : userRepo.findAll().stream().filter(u -> !"PATIENT".equals(u.getRole()) && role.equals("HEAD".equals(u.getRole()) ? "HEAD" : "DOCTOR")).count();
+            r.put("memberCount", cnt);
+        }
+        return ApiResult.ok(out);
+    }
+    @PutMapping("/roles/{role}")
+    public ApiResult<Map<String, Object>> updateRole(@PathVariable String role, @RequestBody Map<String, Object> body) {
+        requireHead();
+        Object perms = body.get("permissions");
+        List<String> list = perms instanceof List<?> l ? l.stream().map(String::valueOf).toList() : List.of();
+        permService.updateRole(role, list);
+        return ApiResult.ok(permService.rolesView());
+    }
+
+    // ---- 登录解锁 ----
+    @PostMapping("/users/{id}/unlock")
+    public ApiResult<Void> unlock(@PathVariable Long id) {
+        requireHead();
+        SysUser u = userRepo.findById(id).orElseThrow(() -> new BizException("用户不存在"));
+        u.setFailCount(0); u.setLockedUntil(null); userRepo.save(u);
+        logService.log("UNLOCK", "用户:" + u.getUsername(), "管理员解锁");
+        return ApiResult.ok();
+    }
+
+    // ---- 评分规则与映射（P-11） ----
+    @GetMapping("/rules")
+    public ApiResult<Map<String, Object>> rules() {
+        if ("PATIENT".equals(AuthContext.require().getRole())) throw new BizException(403, "无权限");
+        return ApiResult.ok(ruleService.rules());
+    }
+    @PutMapping("/rules")
+    public ApiResult<Map<String, Object>> updateRules(@RequestBody Map<String, Object> body) {
+        permService.require("scale:manage");
+        double pass = body.get("passRate") == null ? ruleService.passRate() : Double.parseDouble(String.valueOf(body.get("passRate")));
+        double warn = body.get("warnRate") == null ? ruleService.warnRate() : Double.parseDouble(String.valueOf(body.get("warnRate")));
+        return ApiResult.ok(ruleService.update(pass, warn));
+    }
+
+    // ---- 管理端统计概览（P-02 / P-19） ----
+    @GetMapping("/overview")
+    public ApiResult<Map<String, Object>> overview() {
+        requireHead();
+        LocalDate today = LocalDate.now();
+        LocalDateTime monthStart = today.withDayOfMonth(1).atStartOfDay();
+        List<Patient> patients = patientRepo.findAll();
+        List<FollowupPlan> plans = planRepo.findAll();
+        Map<Long, Long> doctorOf = patients.stream().filter(p -> p.getDoctorId() != null).collect(Collectors.toMap(Patient::getId, Patient::getDoctorId, (a, b) -> a));
+        long total = patients.size();
+        long newThisMonth = patients.stream().filter(p -> p.getCreatedAt() != null && !p.getCreatedAt().isBefore(monthStart)).count();
+        Set<Long> activeBound = bindingRepo.findAll().stream().filter(b -> "ACTIVE".equals(b.getStatus())).map(Binding::getPatientId).collect(Collectors.toSet());
+        long bound = patients.stream().filter(p -> activeBound.contains(p.getId()) || p.getUserId() != null).count();
+        double bindRate = total == 0 ? 0 : Math.round(bound * 1000.0 / total) / 10.0;
+        long pendingWarnings = warningRepo.findByStatus("PENDING").size();
+        long monthFollowups = plans.stream().filter(p -> "DONE".equals(p.getStatus()) && p.getCompletedAt() != null && !p.getCompletedAt().isBefore(monthStart)).count();
+
+        // 满意度均分（有效样本 >= 5 才展示）
+        List<SurveyPush> submitted = surveyPushRepo.findByStatus("SUBMITTED");
+        double satSum = 0; int satCnt = 0;
+        for (SurveyPush push : submitted) {
+            if (push.getAnswers() == null) continue;
+            try {
+                List<Map<String, Object>> ans = mapper.readValue(push.getAnswers(), new TypeReference<List<Map<String, Object>>>() {});
+                double s = 0; int c = 0;
+                for (Map<String, Object> a : ans) {
+                    if (a.get("score") != null) { s += Double.parseDouble(String.valueOf(a.get("score"))); c++; }
+                }
+                if (c > 0) { satSum += s / c; satCnt++; }
+            } catch (Exception ignored) {}
+        }
+        Double satAvg = satCnt >= 5 ? Math.round(satSum / satCnt * 100) / 100.0 : null;
+
+        // 各时点完成率
+        List<Map<String, Object>> timepoints = new ArrayList<>();
+        for (String tp : RuleService.TIMEPOINTS) {
+            List<FollowupPlan> tpPlans = plans.stream().filter(p -> tp.equals(p.getTimepoint())).toList();
+            long done = tpPlans.stream().filter(p -> "DONE".equals(p.getStatus())).count();
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("timepoint", tp); m.put("total", tpPlans.size()); m.put("done", done);
+            m.put("rate", tpPlans.isEmpty() ? null : Math.round(done * 1000.0 / tpPlans.size()) / 10.0);
+            timepoints.add(m);
+        }
+        // 近 6 个月按时完成率趋势
+        List<Map<String, Object>> trend = new ArrayList<>();
+        YearMonth ym = YearMonth.from(today);
+        for (int i = 5; i >= 0; i--) {
+            YearMonth cur = ym.minusMonths(i);
+            LocalDate from = cur.atDay(1), to = cur.atEndOfMonth();
+            List<FollowupPlan> mp = plans.stream().filter(p -> p.getPlanDate() != null && !p.getPlanDate().isBefore(from) && !p.getPlanDate().isAfter(to)).toList();
+            long done = mp.stream().filter(p -> "DONE".equals(p.getStatus())).count();
+            long onTime = mp.stream().filter(p -> "DONE".equals(p.getStatus()) && p.getActualDate() != null && !p.getActualDate().isAfter(p.getPlanDate())).count();
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("month", cur.getMonthValue() + "月"); m.put("total", mp.size()); m.put("done", done);
+            m.put("onTimeRate", mp.isEmpty() ? null : Math.round(onTime * 1000.0 / mp.size()) / 10.0);
+            m.put("rate", mp.isEmpty() ? null : Math.round(done * 1000.0 / mp.size()) / 10.0);
+            trend.add(m);
+        }
+        // 医护人员随访完成情况
+        List<Map<String, Object>> staffStats = new ArrayList<>();
+        Map<Long, String> staffNames = new HashMap<>();
+        for (SysUser u : userRepo.findAll()) if (!"PATIENT".equals(u.getRole())) staffNames.put(u.getId(), u.getRealName() == null ? u.getUsername() : u.getRealName());
+        for (Map.Entry<Long, String> e : staffNames.entrySet()) {
+            List<FollowupPlan> sp = plans.stream().filter(p -> e.getKey().equals(doctorOf.get(p.getPatientId()))).toList();
+            if (sp.isEmpty()) continue;
+            long done = sp.stream().filter(p -> "DONE".equals(p.getStatus())).count();
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("name", e.getValue()); m.put("total", sp.size()); m.put("done", done);
+            m.put("rate", Math.round(done * 1000.0 / sp.size()) / 10.0);
+            staffStats.add(m);
+        }
+        staffStats.sort((a, b) -> Double.compare(((Number) b.get("rate")).doubleValue(), ((Number) a.get("rate")).doubleValue()));
+
+        Map<String, Object> todayDyn = new LinkedHashMap<>();
+        todayDyn.put("newPatients", patients.stream().filter(p -> p.getCreatedAt() != null && p.getCreatedAt().toLocalDate().equals(today)).count());
+        todayDyn.put("doneFollowups", plans.stream().filter(p -> p.getCompletedAt() != null && p.getCompletedAt().toLocalDate().equals(today)).count());
+        todayDyn.put("warnings", warningRepo.findAll().stream().filter(w -> w.getCreatedAt() != null && w.getCreatedAt().toLocalDate().equals(today)).count());
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("totalPatients", total); out.put("newThisMonth", newThisMonth); out.put("bindRate", bindRate);
+        out.put("pendingWarnings", pendingWarnings); out.put("satisfactionAvg", satAvg);
+        out.put("satisfactionSample", satCnt); out.put("monthFollowups", monthFollowups);
+        out.put("timepoints", timepoints); out.put("trend", trend); out.put("staffStats", staffStats); out.put("today", todayDyn);
+        return ApiResult.ok(out);
     }
 }

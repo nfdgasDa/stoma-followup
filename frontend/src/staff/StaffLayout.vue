@@ -84,7 +84,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { post } from '../api'
+import { get, post } from '../api'
 import { ElMessage } from 'element-plus'
 
 const router = useRouter()
@@ -93,48 +93,64 @@ const user = JSON.parse(localStorage.getItem('user_staff') || '{}')
 const roleLabel = computed(() => user.role === 'HEAD' ? '科室负责人' : '医护')
 const isHead = user.role === 'HEAD'
 
+const ALL_MENUS = ['dashboard', 'patients', 'bind', 'followups', 'warnings', 'scales', 'edu', 'tickets', 'ai', 'activities', 'survey', 'system']
+const ALL_OPS = ['patient:edit', 'bind:confirm', 'followup:execute', 'warning:handle', 'ticket:reply', 'survey:push', 'activity:signup', 'scale:manage', 'edu:manage', 'ai:manage', 'survey:manage', 'activity:manage', 'user:manage', 'org:manage', 'dict:manage', 'role:manage', 'log:view']
+const perms = ref(Array.isArray(user.permissions) ? user.permissions : (isHead ? [...ALL_MENUS, ...ALL_OPS] : ['dashboard', 'patients', 'bind', 'followups', 'warnings', 'scales', 'edu', 'tickets', 'ai', 'activities', 'survey']))
 const menus = [
-  { path: '/staff', label: '工作台' },
-  { path: '/staff/patients', label: '患者管理' },
-  { path: '/staff/bind', label: '扫码绑定' },
-  { path: '/staff/followups', label: '随访执行' },
-  { path: '/staff/warnings', label: '预警处理' },
-  { path: '/staff/scales', label: '随访量表' },
-  { path: '/staff/edu', label: '健康宣教' },
-  { path: '/staff/tickets', label: '人工咨询工单' },
-  { path: '/staff/ai', label: 'AI 知识库与配置', headOnly: true },
-  { path: '/staff/activities', label: '公益活动' },
-  { path: '/staff/survey', label: '满意度与报告' },
-  { path: '/staff/system', label: '系统管理', headOnly: true }
+  { path: '/staff', label: '工作台', perm: 'dashboard' },
+  { path: '/staff/patients', label: '患者管理', perm: 'patients' },
+  { path: '/staff/bind', label: '扫码绑定', perm: 'bind' },
+  { path: '/staff/followups', label: '随访执行', perm: 'followups' },
+  { path: '/staff/warnings', label: '预警处理', perm: 'warnings' },
+  { path: '/staff/scales', label: '随访量表', perm: 'scales' },
+  { path: '/staff/edu', label: '健康宣教', perm: 'edu' },
+  { path: '/staff/tickets', label: '人工咨询工单', perm: 'tickets' },
+  { path: '/staff/ai', label: 'AI 知识库与配置', perm: 'ai' },
+  { path: '/staff/activities', label: '公益活动', perm: 'activities' },
+  { path: '/staff/survey', label: '满意度与报告', perm: 'survey' },
+  { path: '/staff/system', label: '系统管理', perm: 'system' }
 ]
-const visibleMenus = computed(() => menus.filter(m => !m.headOnly))
+const visibleMenus = computed(() => menus.filter(m => perms.value.includes(m.perm)))
 
 // 管理端（科室负责人）：按设计文档五组侧栏组织，不提供患者个人业务入口与扫码绑定
-const adminGroups = [
-  { title: '工作导航', items: [{ index: '/staff', label: '统计概览' }] },
+const adminGroupsRaw = [
+  { title: '工作导航', items: [{ index: '/staff', label: '统计概览', perm: 'dashboard' }] },
   { title: '基础数据', items: [
-    { index: '/staff/system?tab=hospitals', label: '医院管理' },
-    { index: '/staff/system?tab=depts', label: '科室管理' },
-    { index: '/staff/system?tab=staff', label: '医护人员管理' }
+    { index: '/staff/system?tab=hospitals', label: '医院管理', perm: 'org:manage' },
+    { index: '/staff/system?tab=depts', label: '科室管理', perm: 'org:manage' },
+    { index: '/staff/system?tab=staff', label: '医护人员管理', perm: 'user:manage' }
   ] },
   { title: '系统管理', items: [
-    { index: '/staff/system?tab=users', label: '用户管理' },
-    { index: '/staff/system?tab=dicts', label: '数据字典' },
-    { index: '/staff/system?tab=logs', label: '操作日志' }
+    { index: '/staff/system?tab=users', label: '用户管理', perm: 'user:manage' },
+    { index: '/staff/system?tab=roles', label: '角色与权限', perm: 'role:manage' },
+    { index: '/staff/system?tab=dicts', label: '数据字典', perm: 'dict:manage' },
+    { index: '/staff/system?tab=logs', label: '操作日志', perm: 'log:view' }
   ] },
   { title: '业务配置', items: [
-    { index: '/staff/scales', label: '量表与题目' },
-    { index: '/staff/edu', label: '健康宣教' },
-    { index: '/staff/ai', label: 'AI 知识库与配置' },
-    { index: '/staff/survey', label: '满意度问卷' },
-    { index: '/staff/activities', label: '公益活动' }
+    { index: '/staff/scales', label: '量表与评分规则', perm: 'scales' },
+    { index: '/staff/edu', label: '健康宣教', perm: 'edu' },
+    { index: '/staff/ai', label: 'AI 知识库与配置', perm: 'ai' },
+    { index: '/staff/survey', label: '满意度问卷', perm: 'survey' },
+    { index: '/staff/activities', label: '公益活动', perm: 'activities' }
   ] }
 ]
+const adminGroups = computed(() => adminGroupsRaw.map(g => ({ title: g.title, items: g.items.filter(i => perms.value.includes(i.perm)) })).filter(g => g.items.length))
+async function loadPerms() {
+  try {
+    const me = await get('/api/auth/me')
+    if (Array.isArray(me.permissions)) {
+      perms.value = me.permissions
+      const saved = JSON.parse(localStorage.getItem('user_staff') || '{}')
+      saved.permissions = me.permissions
+      localStorage.setItem('user_staff', JSON.stringify(saved))
+    }
+  } catch (e) {}
+}
 const activeMenu = computed(() => {
   if (route.path === '/staff/system') return '/staff/system?tab=' + (TABS.includes(route.query.tab) ? route.query.tab : 'users')
   return route.path
 })
-const TABS = ['users', 'staff', 'hospitals', 'depts', 'dicts', 'logs']
+const TABS = ['users', 'staff', 'hospitals', 'depts', 'roles', 'dicts', 'logs']
 
 // 窄屏判定：<768px 走移动端布局
 const MQ = '(max-width: 768px)'
@@ -142,6 +158,7 @@ const isMobile = ref(typeof window !== 'undefined' ? window.matchMedia(MQ).match
 let mql = null
 const onMqChange = (e) => { isMobile.value = e.matches }
 onMounted(() => {
+  loadPerms()
   mql = window.matchMedia(MQ)
   isMobile.value = mql.matches
   if (mql.addEventListener) mql.addEventListener('change', onMqChange)

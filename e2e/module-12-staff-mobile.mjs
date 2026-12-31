@@ -30,7 +30,12 @@ async function clickByText(page, selector, text) {
 
 async function loginStaff(page) {
   await page.goto(BASE + '/staff/login', { waitUntil: 'networkidle2' })
-  await sleep(500)
+  if (!page.url().includes('/staff/login')) {
+    // 同一浏览器上下文共享 localStorage，已登录时先退出再进入登录页
+    await page.evaluate(() => { localStorage.removeItem('token_staff'); localStorage.removeItem('user_staff') })
+    await page.goto(BASE + '/staff/login', { waitUntil: 'networkidle2' })
+  }
+  await sleep(600)
   await page.evaluate(() => {
     const inputs = document.querySelectorAll('input')
     inputs[0].value = 'admin'; inputs[0].dispatchEvent(new Event('input', { bubbles: true }))
@@ -225,7 +230,7 @@ const desktopState = await desk.evaluate(() => ({
   menuItems: document.querySelectorAll('.aside .el-menu-item').length,
   sw: document.documentElement.scrollWidth, iw: window.innerWidth
 }))
-check('桌面端保留固定侧边栏与全部菜单项', desktopState.aside && !desktopState.burger && desktopState.menuItems === 12, JSON.stringify(desktopState))
+check('桌面端保留固定侧边栏与全部菜单项', desktopState.aside && !desktopState.burger && desktopState.menuItems === 13, JSON.stringify(desktopState))
 check('桌面端工作台无横向溢出', desktopState.sw <= desktopState.iw + 1, JSON.stringify(desktopState))
 await desk.close()
 

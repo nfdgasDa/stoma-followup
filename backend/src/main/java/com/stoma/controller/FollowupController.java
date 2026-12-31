@@ -7,6 +7,7 @@ import com.stoma.entity.*;
 import com.stoma.repo.*;
 import com.stoma.service.FollowupService;
 import com.stoma.service.LogService;
+import com.stoma.service.PermissionService;
 import org.springframework.web.bind.annotation.*;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -21,11 +22,12 @@ public class FollowupController {
     private final FollowupPlanRepo planRepo;
     private final LogService logService;
     public FollowupController(FollowupService followupService, ScaleRepo scaleRepo, ScaleQuestionRepo questionRepo, FollowupRecordRepo recordRepo,
-                              WarningRecordRepo warningRepo, FollowupPlanRepo planRepo, LogService logService) {
+                              WarningRecordRepo warningRepo, FollowupPlanRepo planRepo, LogService logService, PermissionService permService) {
         this.followupService = followupService; this.scaleRepo = scaleRepo; this.questionRepo = questionRepo;
-        this.recordRepo = recordRepo; this.warningRepo = warningRepo; this.planRepo = planRepo; this.logService = logService;
+        this.recordRepo = recordRepo; this.warningRepo = warningRepo; this.planRepo = planRepo; this.logService = logService; this.permService = permService;
     }
-    private void requireHead() { if (!AuthContext.isHead()) { logService.log("AUTH", "越权访问量表管理", "拒绝"); throw new BizException(403, "仅科室负责人可操作"); } }
+    private final PermissionService permService;
+    private void requireHead() { permService.require("scale:manage"); }
 
     // ---- 量表 ----
     @GetMapping("/api/scales")

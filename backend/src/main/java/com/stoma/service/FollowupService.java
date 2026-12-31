@@ -23,12 +23,13 @@ public class FollowupService {
     private final TicketRepo ticketRepo;
     private final SurveyPushRepo surveyPushRepo;
     private final ObjectMapper mapper = new ObjectMapper();
+    private final RuleService ruleService;
     public FollowupService(FollowupPlanRepo planRepo, FollowupRecordRepo recordRepo, ScaleRepo scaleRepo, ScaleQuestionRepo questionRepo,
                            WarningRecordRepo warningRepo, PatientRepo patientRepo, PatientService patientService, LogService logService,
-                           TicketRepo ticketRepo, SurveyPushRepo surveyPushRepo) {
+                           TicketRepo ticketRepo, SurveyPushRepo surveyPushRepo, RuleService ruleService) {
         this.planRepo = planRepo; this.recordRepo = recordRepo; this.scaleRepo = scaleRepo; this.questionRepo = questionRepo;
         this.warningRepo = warningRepo; this.patientRepo = patientRepo; this.patientService = patientService; this.logService = logService;
-        this.ticketRepo = ticketRepo; this.surveyPushRepo = surveyPushRepo;
+        this.ticketRepo = ticketRepo; this.surveyPushRepo = surveyPushRepo; this.ruleService = ruleService;
     }
     public FollowupPlan plan(Long planId) { return planRepo.findById(planId).orElseThrow(() -> new BizException("随访计划不存在")); }
     private Long scaleIdOf(FollowupPlan pl) {
@@ -95,7 +96,9 @@ public class FollowupService {
             stored.add(row);
         }
         double rate = max == 0 ? 1.0 : (double) total / max;
-        String level = rate >= 0.8 ? "良好" : (rate >= 0.6 ? "一般" : "需强化");
+        double passRate = ruleService.passRate();
+        double warnRate = ruleService.warnRate();
+        String level = rate >= passRate ? "良好" : (rate >= warnRate ? "一般" : "需强化");
         LocalDate today = LocalDate.now();
         boolean late = pl.getPlanDate().isBefore(today);
         if (late && (body.get("lateReason") == null || String.valueOf(body.get("lateReason")).isBlank())) throw new BizException("已超过计划日，补录须填写未按时原因");
@@ -112,11 +115,11 @@ public class FollowupService {
         pl.setStatus("DONE"); pl.setCompletedAt(LocalDateTime.now()); pl.setActualDate(today);
         if (late) { pl.setMakeup(true); pl.setLateReason(r.getLateReason()); }
         planRepo.save(pl);
-        boolean warnFlag = hitWarn || rate < 0.6;
+        boolean warnFlag = hitWarn || rate < warnRate;
         if (warnFlag) {
             WarningRecord w = new WarningRecord();
             w.setPatientId(p.getId()); w.setPlanId(planId); w.setRecordId(saved.getId());
-            String reason = ((hitWarn ? "命中预警症状" : "") + (rate < 0.6 ? " 总分低于阈值(掌握率" + Math.round(rate * 100) + "%)" : "")).trim();
+            String reason = ((hitWarn ? "命中预警症状" : "") + (rate < warnRate ? " 总分低于阈值(掌握率" + Math.round(rate * 100) + "%)" : "")).trim();
             w.setReason(reason);
             w.setStatus("PENDING"); w.setCreatedAt(LocalDateTime.now());
             warningRepo.save(w);
