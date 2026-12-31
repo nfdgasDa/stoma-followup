@@ -2,10 +2,42 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#409eff" />
+    <meta name="color-scheme" content="light" />
+    <meta name="format-detection" content="telephone=no, email=no, address=no" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="造口随访" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <link rel="icon" href="data:," />
     <title>造口随访 · 管理端离线演示</title>
+    <script>
+      // iOS Safari / 文件预览等隔离环境可能禁用或限制 localStorage（访问即抛 SecurityError 或写入抛 QuotaExceededError），
+      // 这里探测一次，不可用时降级为内存存储，保证离线包在苹果设备上也能正常打开与登录
+      (function () {
+        try {
+          var k = '__offline_storage_probe__';
+          window.localStorage.setItem(k, '1');
+          window.localStorage.removeItem(k);
+          return;
+        } catch (e) {}
+        var mem = {};
+        var shim = {
+          getItem: function (k) { return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; },
+          setItem: function (k, v) { mem[k] = String(v); },
+          removeItem: function (k) { delete mem[k]; },
+          clear: function () { mem = {}; },
+          key: function (i) { var ks = Object.keys(mem); return i < ks.length ? ks[i] : null; },
+          get length() { return Object.keys(mem).length; }
+        };
+        try {
+          Object.defineProperty(window, 'localStorage', { value: shim, configurable: true });
+        } catch (e1) {
+          try { window.localStorage = shim; } catch (e2) {}
+        }
+      })();
+    </script>
     <script>window.__OFFLINE_ENTRY__ = 'staff'</script>
   </head>
   <body>

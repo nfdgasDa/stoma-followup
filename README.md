@@ -187,6 +187,15 @@ cd android && ./gradlew assembleRelease      # 产物 app/build/outputs/apk/rele
 - 预置数据：住院患者 3 人（张三、李四、王五）、2 名医护账号、5 个随访量表、5 条随访计划模板、15 条随访计划、3 条预警、3 条工单、2 个活动、1 份已提交满意度问卷、5 个问卷阶段
 - 兼容说明：同一份离线包同时包含管理端与患者端页面，登录页底部可互相跳转（管理端登录页“我是患者，前往患者端”，患者端登录页“医护 / 科室负责人登录”）
 
+### 苹果设备（iPhone / iPad / Mac）离线版
+
+单文件离线包已针对苹果设备做过兼容处理，产物：`output/造口随访-苹果离线版.html`（内容与管理端离线版一致，同时包含管理端与患者端，登录页底部可互相切换）。
+
+- **Mac**：双击文件用 Safari / Chrome 打开即可（`file://` 运行，不联网）。
+- **iPhone / iPad**：系统「文件」App 直接点开 HTML 只做静态预览、不执行脚本，需用本地网页查看器打开——App Store 搜索「Local HTML Viewer」「小码盒」「HTML 预览器」等免费工具，先把 HTML 存到「文件」App，再在该工具中导入打开；也可以在 Mac 上用 Safari 打开后，通过「开发 → 响应式设计模式」切到 iPhone 尺寸演示。
+- **兼容处理**：补充 `apple-mobile-web-app-*`、`viewport-fit=cover`、`color-scheme`、`format-detection` 等 iOS 元信息；构建目标降至 `es2019 + safari13` 兼容较旧 iOS；若运行环境禁用 `localStorage`（iOS 隔离 WebView / 文件预览），自动降级为内存存储，页面仍可正常打开、登录、切换管理端与患者端（数据仅本次会话有效，重开回到初始演示数据）。
+- **验收**：`npm run verify:offline:apple`（12 断言：iPhone UA + 390×844 视口、禁用 localStorage、file:// 打开、登录管理端、抽屉菜单、患者管理页、切换患者端并登录、零外网请求与零脚本报错）
+
 ### 重新构建与验收
 
 ```bash
@@ -196,4 +205,5 @@ npm run build:offline:staff   # 管理端入口产物 frontend/dist-offline-staf
 cd ..
 npm run verify:offline        # 患者端离线验收（26 断言，无网络 file:// 打开，拦截全部外部请求）
 npm run verify:offline:staff  # 管理端离线验收（49 断言，含登录验证码、各页面、关键交互、窄屏溢出与零外部请求）
+npm run verify:offline:apple  # 苹果设备兼容验收（12 断言，iPhone 视口 + 禁用 localStorage + file:// 打开）
 ```

@@ -9,6 +9,7 @@ export default defineConfig({
   base: './',
   build: {
     outDir: 'dist-offline-staff',
+    target: ['es2019', 'safari13'], // 兼容较旧的 iPadOS / iOS Safari
     emptyOutDir: true,
     cssCodeSplit: false,
     assetsInlineLimit: 100000000,
