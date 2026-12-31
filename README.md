@@ -100,11 +100,22 @@ cd frontend && npm install && npm run dev
 | 11 患者生成码/医护扫码绑定 | module-11-patient-bind-qr | `e2e/module-11-patient-bind-qr.mjs` | 22 |
 | 12 医护端移动适配与扫码 | module-12-staff-mobile | `e2e/module-12-staff-mobile.mjs` | 30 |
 | 13 患者端 PWA 升级 | module-13-patient-pwa | `e2e/module-13-patient-pwa.mjs` | 28 |
+| 14 管理端完善（医院/科室/医护二维码/扫码注册/患者档案） | — | `e2e/module-14-admin-management.mjs` | 27 |
+
+### 管理端（科室负责人）完善说明
+
+- **医院管理**：医院列表、新增、编辑（名称必填、等级、地址、电话）。
+- **科室管理**：新增/编辑/启用停用/删除；删除前校验科室下是否仍有用户或患者档案；科室关联所属医院。
+- **用户管理**：按姓名/账号、角色、状态筛选；列表展示科室名称；新增、编辑、重置密码、启用停用。
+- **医护人员管理**：独立的医护列表（按姓名/账号/工号、状态筛选），支持账号与基本信息维护、重置密码、启停；**个人二维码**生成、预览与下载（内容为 `{APP_BASE_URL}/patient/register?staffId={用户ID}`）。
+- **患者扫码注册**：患者扫描医护个人二维码进入 `/patient/register`，填写患者基本信息（姓名、性别、年龄、手机号、住院号、住址）与家属信息（家属姓名、关系、家属电话），提交后自动建档、开通患者登录账号（手机号 / 初始密码 123456）、与扫码医护建立一对一绑定；已绑定患者不可重复注册。原有“患者在患者端生成绑定码 → 医护扫码确认”流程保留不变。
+- **患者档案**：列表展示绑定状态、科室、主管医护、家属；详情展示并支持编辑基本信息、住址与家属信息（已开通账号的患者手机号不可修改）。
+- 二维码链接使用后端 `app.base-url`（环境变量 `APP_BASE_URL`）；手机扫码需将该变量设为手机可访问的局域网地址。
 
 验收脚本依赖运行中的服务（`http://localhost:8080`）与本机 MySQL 客户端（`e2e/lib.mjs` 中路径可用 `MYSQL_BIN` 覆盖），仅用于构造过期/超时夹具与清理测试数据；module-12、module-13 为无头浏览器验收（390×844 移动视口，module-12 含 1440×900 桌面视口，依赖本机 Chrome 与 `npm install`）。脚本均可重复执行（运行前后自动清理验收夹具）：
 
 ```bash
-npm run verify                          # 顺序跑完全部模块脚本并汇总（当前 333 断言）
+npm run verify                          # 顺序跑完全部模块脚本并汇总（当前 360 断言）
 node e2e/module-01-platform-admin.mjs   # 单独跑某一个模块
 npm run verify:ui                       # 无头 Chrome 巡检医护端 10 页 + 患者端 8 页（需本机 Chrome 与 npm install）
 openspec validate --specs --strict      # 验证 12 个基线 spec
@@ -149,5 +160,5 @@ cd android && ./gradlew assembleRelease      # 产物 app/build/outputs/apk/rele
 
 ```bash
 cd frontend && npm run build:offline   # 产物 frontend/dist-offline/offline.html
-cd .. && npm run verify:offline        # 无网络 file:// 打开逐页验收（当前 18 断言，拦截全部外部请求）
+cd .. && npm run verify:offline        # 无网络 file:// 打开逐页验收（当前 23 断言，拦截全部外部请求）
 ```

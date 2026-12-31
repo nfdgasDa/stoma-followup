@@ -7,11 +7,11 @@
       <router-view />
     </div>
     <van-tabbar route :fixed="true" active-color="#2f9e79" class="p-tabbar">
-      <van-tabbar-item to="/patient" icon="home-o">首页</van-tabbar-item>
-      <van-tabbar-item to="/patient/plans" icon="notes-o">随访</van-tabbar-item>
-      <van-tabbar-item to="/patient/edu" icon="bookmark-o">宣教</van-tabbar-item>
-      <van-tabbar-item to="/patient/consult" icon="chat-o">咨询</van-tabbar-item>
-      <van-tabbar-item to="/patient/mine" icon="user-o">我的</van-tabbar-item>
+      <van-tabbar-item :to="{ name: 'patient-home' }" icon="home-o">首页</van-tabbar-item>
+      <van-tabbar-item :to="{ name: 'patient-plans' }" icon="notes-o">随访</van-tabbar-item>
+      <van-tabbar-item :to="{ name: 'patient-edu' }" icon="bookmark-o">宣教</van-tabbar-item>
+      <van-tabbar-item :to="{ name: 'patient-consult' }" icon="chat-o">咨询</van-tabbar-item>
+      <van-tabbar-item :to="{ name: 'patient-mine' }" icon="user-o">我的</van-tabbar-item>
     </van-tabbar>
   </div>
 </template>

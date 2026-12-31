@@ -1,6 +1,6 @@
 <template>
   <div class="p-top">
-    <van-nav-bar title="随访详情" left-arrow @click-left="$router.back()" />
+    <van-nav-bar title="随访详情" left-arrow @click-left="goBack" />
     <div v-if="plan" class="content">
       <div class="head">
         <div class="tp">{{ plan.timepoint }} 随访</div>
@@ -66,6 +66,8 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { get, post } from '../api'
 import { showSuccessToast, showToast } from 'vant'
+import { useGoBack } from './back'
+const goBack = useGoBack()
 
 const route = useRoute()
 const plan = ref(null)

@@ -1,6 +1,6 @@
 <template>
   <div class="page">
-    <div class="page-title">患者管理</div>
+    <div class="page-title">患者档案 <span class="muted" style="font-weight:400">（基本信息 + 家属信息）</span></div>
     <div class="card">
       <div class="flex gap8 mb12">
         <el-input v-model="keyword" placeholder="姓名 / 住院号" clearable style="width:220px" @keyup.enter="load" />
@@ -17,7 +17,9 @@
         <el-table-column label="绑定" width="80">
           <template #default="{ row }"><el-tag size="small" :type="row.bound ? 'success' : 'info'">{{ row.bound ? '已绑定' : '未绑定' }}</el-tag></template>
         </el-table-column>
-        <el-table-column label="主管医护 ID" width="100"><template #default="{ row }">{{ row.doctorId || '-' }}</template></el-table-column>
+        <el-table-column label="科室" width="90"><template #default="{ row }">{{ row.deptName || '-' }}</template></el-table-column>
+        <el-table-column label="主管医护" width="100"><template #default="{ row }">{{ row.doctorName || '-' }}</template></el-table-column>
+        <el-table-column label="家属" width="140"><template #default="{ row }">{{ row.familyName ? `${row.familyName}（${row.familyRelation || '-'}）` : '-' }}</template></el-table-column>
         <el-table-column prop="status" label="状态" width="80" />
         <el-table-column label="操作" width="90">
           <template #default="{ row }"><el-button type="primary" link @click="openDetail(row)">详情</el-button></template>
@@ -25,15 +27,21 @@
       </el-table>
     </div>
 
-    <el-dialog v-model="createVisible" title="新建患者档案" width="440px">
-      <el-form label-width="80px">
-        <el-form-item label="姓名" required><el-input v-model="createForm.name" /></el-form-item>
-        <el-form-item label="性别" required>
-          <el-select v-model="createForm.gender" style="width:100%"><el-option label="男" value="M" /><el-option label="女" value="F" /></el-select>
-        </el-form-item>
-        <el-form-item label="年龄"><el-input-number v-model="createForm.age" :min="0" :max="120" /></el-form-item>
-        <el-form-item label="手机号" required><el-input v-model="createForm.phone" maxlength="11" /></el-form-item>
-        <el-form-item label="住院号" required><el-input v-model="createForm.inpatientNo" /></el-form-item>
+    <el-dialog v-model="createVisible" title="新建患者档案" width="560px">
+      <el-form label-width="90px">
+        <div class="grid2">
+          <el-form-item label="姓名" required><el-input v-model="createForm.name" /></el-form-item>
+          <el-form-item label="性别" required>
+            <el-select v-model="createForm.gender" style="width:100%"><el-option label="男" value="M" /><el-option label="女" value="F" /></el-select>
+          </el-form-item>
+          <el-form-item label="年龄"><el-input-number v-model="createForm.age" :min="0" :max="120" /></el-form-item>
+          <el-form-item label="手机号" required><el-input v-model="createForm.phone" maxlength="11" /></el-form-item>
+          <el-form-item label="住院号" required><el-input v-model="createForm.inpatientNo" /></el-form-item>
+          <el-form-item label="住址"><el-input v-model="createForm.address" /></el-form-item>
+          <el-form-item label="家属姓名"><el-input v-model="createForm.familyName" /></el-form-item>
+          <el-form-item label="与患者关系"><el-input v-model="createForm.familyRelation" placeholder="如 子女 / 配偶" /></el-form-item>
+          <el-form-item label="家属电话"><el-input v-model="createForm.familyPhone" maxlength="11" /></el-form-item>
+        </div>
       </el-form>
       <template #footer>
         <el-button @click="createVisible = false">取消</el-button>
@@ -41,16 +49,48 @@
       </template>
     </el-dialog>
 
+    <el-dialog v-model="editVisible" title="编辑患者档案" width="560px">
+      <el-form label-width="90px">
+        <div class="grid2">
+          <el-form-item label="姓名" required><el-input v-model="editForm.name" /></el-form-item>
+          <el-form-item label="性别" required>
+            <el-select v-model="editForm.gender" style="width:100%"><el-option label="男" value="M" /><el-option label="女" value="F" /></el-select>
+          </el-form-item>
+          <el-form-item label="年龄"><el-input-number v-model="editForm.age" :min="0" :max="120" /></el-form-item>
+          <el-form-item label="手机号" required><el-input v-model="editForm.phone" maxlength="11" :disabled="!!detail.bound" /></el-form-item>
+          <el-form-item label="住院号" required><el-input v-model="editForm.inpatientNo" /></el-form-item>
+          <el-form-item label="住址"><el-input v-model="editForm.address" /></el-form-item>
+          <el-form-item label="家属姓名"><el-input v-model="editForm.familyName" /></el-form-item>
+          <el-form-item label="与患者关系"><el-input v-model="editForm.familyRelation" placeholder="如 子女 / 配偶" /></el-form-item>
+          <el-form-item label="家属电话"><el-input v-model="editForm.familyPhone" maxlength="11" /></el-form-item>
+        </div>
+        <div v-if="detail.bound" class="muted">已绑定患者不可修改手机号（手机号即患者登录账号）</div>
+      </el-form>
+      <template #footer>
+        <el-button @click="editVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveEdit">保存</el-button>
+      </template>
+    </el-dialog>
+
     <el-drawer v-model="drawer" :title="`患者详情 · ${detail.name || ''}`" size="820px">
       <el-tabs v-model="tab" @tab-change="onTabChange">
         <el-tab-pane label="档案与绑定" name="info">
+          <div class="flex gap8 mb12">
+            <el-button type="primary" size="small" @click="openEdit">编辑基本信息与家属信息</el-button>
+          </div>
           <el-descriptions :column="2" border size="small">
             <el-descriptions-item label="姓名">{{ detail.name }}</el-descriptions-item>
             <el-descriptions-item label="性别/年龄">{{ detail.gender === 'F' ? '女' : '男' }} / {{ detail.age || '-' }}</el-descriptions-item>
             <el-descriptions-item label="手机号">{{ detail.phone }}</el-descriptions-item>
             <el-descriptions-item label="住院号">{{ detail.inpatientNo }}</el-descriptions-item>
+            <el-descriptions-item label="科室">{{ detail.deptName || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="主管医护">{{ detail.doctorName || '未指派' }}</el-descriptions-item>
             <el-descriptions-item label="绑定状态">{{ detail.bound ? '已绑定' : '未绑定' }}</el-descriptions-item>
-            <el-descriptions-item label="主管医护 ID">{{ detail.doctorId || '未指派' }}</el-descriptions-item>
+            <el-descriptions-item label="住址">{{ detail.address || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="家属姓名">{{ detail.familyName || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="与患者关系">{{ detail.familyRelation || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="家属电话">{{ detail.familyPhone || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="档案状态">{{ detail.status === 'ACTIVE' ? '正常' : (detail.status || '-') }}</el-descriptions-item>
           </el-descriptions>
 
           <div class="sub-title">绑定码</div>
@@ -192,7 +232,9 @@ const list = ref([])
 const keyword = ref('')
 const loading = ref(false)
 const createVisible = ref(false)
-const createForm = reactive({ name: '', gender: 'M', age: 60, phone: '', inpatientNo: '' })
+const createForm = reactive({ name: '', gender: 'M', age: 60, phone: '', inpatientNo: '', address: '', familyName: '', familyRelation: '', familyPhone: '' })
+const editVisible = ref(false)
+const editForm = reactive({ name: '', gender: 'M', age: 60, phone: '', inpatientNo: '', address: '', familyName: '', familyRelation: '', familyPhone: '' })
 const drawer = ref(false)
 const tab = ref('info')
 const detail = reactive({})
@@ -218,7 +260,23 @@ async function createPatient() {
     await post('/api/patients', { ...createForm })
     ElMessage.success('建档成功')
     createVisible.value = false
-    Object.assign(createForm, { name: '', gender: 'M', age: 60, phone: '', inpatientNo: '' })
+    Object.assign(createForm, { name: '', gender: 'M', age: 60, phone: '', inpatientNo: '', address: '', familyName: '', familyRelation: '', familyPhone: '' })
+    load()
+  } catch (e) { ElMessage.error(e.message) }
+}
+function openEdit() {
+  Object.assign(editForm, {
+    name: detail.name || '', gender: detail.gender || 'M', age: detail.age, phone: detail.phone || '', inpatientNo: detail.inpatientNo || '',
+    address: detail.address || '', familyName: detail.familyName || '', familyRelation: detail.familyRelation || '', familyPhone: detail.familyPhone || ''
+  })
+  editVisible.value = true
+}
+async function saveEdit() {
+  try {
+    await put(`/api/patients/${detail.id}`, { ...editForm })
+    ElMessage.success('档案已保存')
+    editVisible.value = false
+    await loadDetail(detail.id)
     load()
   } catch (e) { ElMessage.error(e.message) }
 }

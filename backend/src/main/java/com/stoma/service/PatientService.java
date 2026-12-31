@@ -6,6 +6,7 @@ import com.stoma.entity.*;
 import com.stoma.repo.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -43,8 +44,13 @@ public class PatientService {
         p.setName(str(body.get("name"))); p.setGender(str(body.get("gender")));
         p.setAge(body.get("age") == null ? null : Integer.valueOf(str(body.get("age"))));
         p.setPhone(str(body.get("phone"))); p.setInpatientNo(str(body.get("inpatientNo")));
+        p.setAddress(str(body.get("address")));
+        p.setFamilyName(str(body.get("familyName")));
+        p.setFamilyRelation(str(body.get("familyRelation")));
+        p.setFamilyPhone(str(body.get("familyPhone")));
         if (isBlank(p.getName()) || isBlank(p.getInpatientNo()) || isBlank(p.getPhone())) throw new BizException("姓名、手机号、住院号必填");
         if (!p.getPhone().matches("^1[3-9]\\d{9}$")) throw new BizException("手机号格式不正确");
+        if (!isBlank(p.getFamilyPhone()) && !p.getFamilyPhone().matches("^1[3-9]\\d{9}$")) throw new BizException("家属手机号格式不正确");
         Long deptId = u.getDeptId() == null ? 1L : u.getDeptId();
         p.setDeptId(deptId);
         if (patientRepo.findByInpatientNoAndDeptId(p.getInpatientNo(), deptId).isPresent()) throw new BizException("住院号已存在");
@@ -59,6 +65,90 @@ public class PatientService {
         List<Patient> all = "HEAD".equals(u.getRole()) ? patientRepo.findAll() : patientRepo.findByDoctorId(u.getId());
         return all.stream().filter(p -> isBlank(keyword) || (p.getName() != null && p.getName().contains(keyword)) || (p.getInpatientNo() != null && p.getInpatientNo().contains(keyword))).toList();
     }
+    /** 修改患者档案（基本信息、住址、家属信息） */
+    public Patient updateArchive(Long id, Map<String, Object> body) {
+        Patient p = patientRepo.findById(id).orElseThrow(() -> new BizException("患者不存在"));
+        checkScope(p);
+        String name = body.get("name") == null ? p.getName() : str(body.get("name"));
+        String gender = body.get("gender") == null ? p.getGender() : str(body.get("gender"));
+        Integer age = body.get("age") == null ? p.getAge() : Integer.valueOf(str(body.get("age")));
+        String phone = body.get("phone") == null ? p.getPhone() : str(body.get("phone"));
+        String inpatientNo = body.get("inpatientNo") == null ? p.getInpatientNo() : str(body.get("inpatientNo"));
+        if (isBlank(name) || isBlank(inpatientNo) || isBlank(phone)) throw new BizException("姓名、手机号、住院号必填");
+        if (!phone.matches("^1[3-9]\\d{9}$")) throw new BizException("手机号格式不正确");
+        String familyPhone = body.containsKey("familyPhone") ? str(body.get("familyPhone")) : p.getFamilyPhone();
+        if (!isBlank(familyPhone) && !familyPhone.matches("^1[3-9]\\d{9}$")) throw new BizException("家属手机号格式不正确");
+        if (!phone.equals(p.getPhone()) && p.getUserId() != null) throw new BizException("已开通账号的患者不可修改手机号");
+        if (!inpatientNo.equals(p.getInpatientNo()) && patientRepo.findByInpatientNoAndDeptId(inpatientNo, p.getDeptId()).isPresent())
+            throw new BizException("住院号已存在");
+        p.setName(name); p.setGender(gender); p.setAge(age); p.setPhone(phone); p.setInpatientNo(inpatientNo);
+        if (body.containsKey("address")) p.setAddress(str(body.get("address")));
+        if (body.containsKey("familyName")) p.setFamilyName(str(body.get("familyName")));
+        if (body.containsKey("familyRelation")) p.setFamilyRelation(str(body.get("familyRelation")));
+        p.setFamilyPhone(familyPhone);
+        Patient saved = patientRepo.save(p);
+        logService.log("UPDATE_PATIENT", "患者:" + saved.getName(), "修改档案");
+        return saved;
+    }
+
+    /** 患者扫描医护人员个人二维码注册：填写基本信息与家属信息、建档、开通账号并与该医护一对一绑定 */
+    @Transactional
+    public Map<String, Object> registerByStaffQr(Map<String, Object> body) {
+        Long staffId;
+        try { staffId = Long.valueOf(str(body.get("staffId"))); } catch (Exception e) { throw new BizException("缺少或非法的医护编号"); }
+        SysUser staff = userRepo.findById(staffId).orElseThrow(() -> new BizException("医护人员不存在"));
+        if ("PATIENT".equals(staff.getRole()) || !"ACTIVE".equals(staff.getStatus())) throw new BizException("该医护人员账号不可用，请联系医院");
+        String name = str(body.get("name")); String gender = str(body.get("gender"));
+        String phone = str(body.get("phone")); String inpatientNo = str(body.get("inpatientNo"));
+        String familyName = str(body.get("familyName")); String familyRelation = str(body.get("familyRelation"));
+        String familyPhone = str(body.get("familyPhone"));
+        if (isBlank(name) || isBlank(gender) || isBlank(phone) || isBlank(inpatientNo)) throw new BizException("姓名、性别、手机号、住院号必填");
+        if (!"M".equals(gender) && !"F".equals(gender)) throw new BizException("性别参数不正确");
+        if (!phone.matches("^1[3-9]\\d{9}$")) throw new BizException("手机号格式不正确");
+        if (isBlank(familyName) || isBlank(familyRelation) || isBlank(familyPhone)) throw new BizException("家属姓名、关系、联系电话必填");
+        if (!familyPhone.matches("^1[3-9]\\d{9}$")) throw new BizException("家属手机号格式不正确");
+        Integer age = null;
+        if (body.get("age") != null && !isBlank(str(body.get("age")))) {
+            try { age = Integer.valueOf(str(body.get("age"))); } catch (Exception e) { throw new BizException("年龄格式不正确"); }
+            if (age < 0 || age > 130) throw new BizException("年龄范围不正确");
+        }
+        Long deptId = staff.getDeptId() == null ? 1L : staff.getDeptId();
+        Patient p = patientRepo.findFirstByPhoneAndInpatientNoOrderByIdDesc(phone, inpatientNo).orElse(null);
+        if (p == null) {
+            if (patientRepo.findByInpatientNoAndDeptId(inpatientNo, deptId).isPresent())
+                throw new BizException("该住院号已建档，请核对手机号或联系医护人员");
+            p = new Patient();
+            p.setDeptId(deptId);
+            p.setStatus("ACTIVE");
+            p.setCreatedAt(LocalDateTime.now());
+        } else if (bindingRepo.findFirstByPatientIdAndStatus(p.getId(), "ACTIVE").isPresent()) {
+            throw new BizException(1002, "该患者已完成绑定，请直接登录患者端");
+        }
+        p.setName(name); p.setGender(gender); p.setAge(age); p.setPhone(phone); p.setInpatientNo(inpatientNo);
+        p.setAddress(str(body.get("address")));
+        p.setFamilyName(familyName); p.setFamilyRelation(familyRelation); p.setFamilyPhone(familyPhone);
+        p.setDoctorId(staff.getId());
+        SysUser u = userRepo.findByUsername(phone).orElse(null);
+        if (u != null && !"PATIENT".equals(u.getRole())) throw new BizException("该手机号已被非患者账号占用，请联系管理员");
+        if (u == null) {
+            u = new SysUser();
+            u.setUsername(phone); u.setRealName(name); u.setRole("PATIENT"); u.setDeptId(deptId);
+            u.setStatus("ACTIVE"); u.setMustChangePwd(false); u.setPhone(phone);
+            u.setPassword(new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().encode("123456"));
+            u = userRepo.save(u);
+        }
+        p.setUserId(u.getId());
+        Patient saved = patientRepo.save(p);
+        Binding b = new Binding();
+        b.setPatientId(saved.getId()); b.setDoctorId(staff.getId()); b.setStatus("ACTIVE"); b.setBoundAt(LocalDateTime.now());
+        bindingRepo.save(b);
+        logService.log("REGISTER", "患者:" + saved.getName() + "(扫码注册，医护:" + staff.getRealName() + ")", "成功");
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("patientId", saved.getId()); m.put("patientName", saved.getName());
+        m.put("username", phone); m.put("doctorId", staff.getId()); m.put("doctorName", staff.getRealName());
+        return m;
+    }
+
     /** 患者在患者端凭手机号 + 住院号生成一次性绑定码（二维码链接指向医护端确认页） */
     public Map<String, Object> patientGenerateBindCode(String phone, String inpatientNo) {
         if (isBlank(phone) || !phone.trim().matches("^1[3-9]\\d{9}$")) throw new BizException("手机号格式不正确");

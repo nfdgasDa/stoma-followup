@@ -1,6 +1,6 @@
 <template>
   <div class="p-top">
-    <van-nav-bar title="满意度问卷" left-arrow @click-left="$router.back()" />
+    <van-nav-bar title="满意度问卷" left-arrow @click-left="goBack" />
     <van-loading v-if="loading" class="loading" />
     <template v-else>
       <van-empty v-if="!push" description="尚未收到满意度问卷，第 6 个月随访完成后会为您推送" />
@@ -39,6 +39,8 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { get, post, fmtDate } from '../api'
 import { showSuccessToast, showToast } from 'vant'
+import { useGoBack } from './back'
+const goBack = useGoBack()
 
 const loading = ref(true)
 const push = ref(null)

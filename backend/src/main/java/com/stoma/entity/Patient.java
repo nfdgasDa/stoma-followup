@@ -15,6 +15,10 @@ public class Patient {
     private Integer age;
     private String phone;
     private String inpatientNo;
+    private String address;
+    private String familyName;
+    private String familyRelation;
+    private String familyPhone;
     private Long deptId;
     private Long doctorId;
     private String status; // ACTIVE / DISABLED

@@ -48,6 +48,15 @@ let t = await text()
 check('login -> home', t.includes('您好，张三') && t.includes('D90'), page.url())
 await shot('02-home')
 
+// 底部导航：从每个标签页点击“首页”都能回到首页（回归：Vant 路由模式把父路由当激活导致首页点不动）
+for (const idx of [1, 2, 3, 4]) {
+  const items = await page.$$('.van-tabbar-item')
+  await items[idx].click(); await sleep(600)
+  const items2 = await page.$$('.van-tabbar-item')
+  await items2[0].click(); await sleep(600)
+  check(`tabbar back home from tab ${idx}`, (await text()).includes('您好，张三') && page.url().endsWith('#/patient'), page.url().split('#')[1])
+}
+
 // 随访计划 → D90 在线量表填写
 await page.goto(pathToFileURL(FILE).href + '#/patient/plans', { waitUntil: 'load' })
 await sleep(900)
@@ -187,6 +196,17 @@ await page.goto(pathToFileURL(FILE).href + '#/patient/mine', { waitUntil: 'load'
 await sleep(900)
 check('mine page', (await text()).includes('退出登录'))
 await shot('15-mine')
+
+// 直接打开详情页（无历史记录）时，左上角返回应兜底回首页
+const p2 = await browser.newPage()
+await p2.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true })
+await p2.evaluateOnNewDocument(() => localStorage.setItem('token_patient', 'offline-demo-token'))
+await p2.goto(pathToFileURL(FILE).href + '#/patient/report', { waitUntil: 'load' })
+await sleep(900)
+await p2.click('.van-nav-bar__left')
+await sleep(700)
+check('detail back fallback -> home', p2.url().endsWith('#/patient') && (await p2.evaluate(() => document.body.innerText)).includes('您好，张三'), p2.url().split('#')[1])
+await p2.close()
 
 console.log(`\n合计 ${pass} passed, ${fail} failed; 外部网络请求: ${netReqs.length ? netReqs.join(',') : '0'}`)
 console.log('errors:', errors.length ? errors.join(' | ') : 'none')

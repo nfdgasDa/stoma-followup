@@ -1,6 +1,6 @@
 <template>
   <div class="p-top">
-    <van-nav-bar title="公益活动" left-arrow @click-left="$router.back()" />
+    <van-nav-bar title="公益活动" left-arrow @click-left="goBack" />
     <div v-if="loaded && list.length === 0"><van-empty description="暂无进行中的公益活动" /></div>
     <div v-for="it in list" :key="it.activity.id" class="act-card">
       <div class="title">
@@ -38,6 +38,8 @@
 import { onMounted, reactive, ref } from 'vue'
 import { get, post, fmtDate } from '../api'
 import { showSuccessToast, showToast } from 'vant'
+import { useGoBack } from './back'
+const goBack = useGoBack()
 
 const list = ref([])
 const loaded = ref(false)

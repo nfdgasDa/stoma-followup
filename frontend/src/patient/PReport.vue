@@ -1,6 +1,6 @@
 <template>
   <div class="p-top">
-    <van-nav-bar title="个人康复报告" left-arrow @click-left="$router.back()" />
+    <van-nav-bar title="个人康复报告" left-arrow @click-left="goBack" />
     <van-loading v-if="loading" class="loading" />
     <div v-else-if="r" class="wrap">
       <div class="head">
@@ -69,6 +69,8 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { get, fmtDate, fmtDay } from '../api'
+import { useGoBack } from './back'
+const goBack = useGoBack()
 
 const r = ref(null)
 const loading = ref(true)

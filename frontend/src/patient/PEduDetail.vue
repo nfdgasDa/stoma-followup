@@ -1,6 +1,6 @@
 <template>
   <div class="p-top">
-    <van-nav-bar title="宣教详情" left-arrow @click-left="$router.back()" />
+    <van-nav-bar title="宣教详情" left-arrow @click-left="goBack" />
     <div v-if="article" class="detail">
       <h2>{{ article.title }}</h2>
       <div class="meta">
@@ -20,6 +20,8 @@
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { get, fmtDay, fmtDate } from '../api'
+import { useGoBack } from './back'
+const goBack = useGoBack()
 
 const route = useRoute()
 const article = ref(null)

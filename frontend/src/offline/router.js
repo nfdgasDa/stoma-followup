@@ -8,11 +8,11 @@ const routes = [
   {
     path: '/patient', component: () => import('../patient/PatientLayout.vue'),
     children: [
-      { path: '', component: () => import('../patient/PHome.vue') },
-      { path: 'plans', component: () => import('../patient/PPlans.vue') },
-      { path: 'edu', component: () => import('../patient/PEdu.vue') },
-      { path: 'consult', component: () => import('../patient/PConsult.vue') },
-      { path: 'mine', component: () => import('../patient/PMine.vue') }
+      { path: '', name: 'patient-home', component: () => import('../patient/PHome.vue') },
+      { path: 'plans', name: 'patient-plans', component: () => import('../patient/PPlans.vue') },
+      { path: 'edu', name: 'patient-edu', component: () => import('../patient/PEdu.vue') },
+      { path: 'consult', name: 'patient-consult', component: () => import('../patient/PConsult.vue') },
+      { path: 'mine', name: 'patient-mine', component: () => import('../patient/PMine.vue') }
     ]
   },
   { path: '/patient/plan/:id', component: () => import('../patient/PPlanDetail.vue') },

@@ -27,7 +27,7 @@ public class SecurityConfig {
             .cors(c -> c.configurationSource(corsSource()))
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a
-                .requestMatchers("/api/auth/login", "/api/patient/bind-code", "/api/patient/bind-status", "/api/health").permitAll()
+                .requestMatchers("/api/auth/login", "/api/patient/bind-code", "/api/patient/bind-status", "/api/patient/register", "/api/patient/register/staff/**", "/api/health").permitAll()
                 .requestMatchers("/", "/index.html", "/favicon.ico", "/assets/**", "/staff/**", "/patient/**",
                         "/manifest.webmanifest", "/sw.js", "/icons/**").permitAll()
                 .anyRequest().authenticated())
