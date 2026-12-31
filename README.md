@@ -157,16 +157,34 @@ cd android && ./gradlew assembleRelease      # 产物 app/build/outputs/apk/rele
 
 手机使用条件：手机与电脑连接同一 Wi-Fi，且电脑防火墙放行 8080 入站（管理员命令行：`New-NetFirewallRule -DisplayName "StomaFollowup 8080" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow`）；App 内“扫一扫”需要授权相机，也可用系统相机扫码或手动输入 6 位绑定码。
 
-## 患者端离线演示版
+## 离线演示版（患者端 / 管理端）
 
-不依赖后端、不联网即可完整演示患者端：`frontend/src/offline/` 用本地内存 + `localStorage` 模拟全部患者接口（登录、首页、随访计划与在线量表评分/预警、宣教阅读、智能问答与人工工单、活动报名、满意度问卷、康复报告、绑定码），并复用真实患者端页面组件。打包为单文件 HTML（JS/CSS 全内联）。
+不依赖后端、不联网即可完整演示：`frontend/src/offline/` 用本地内存 + `localStorage` 模拟全部接口，并复用真实页面组件。打包为单文件 HTML（JS/CSS 全内联，约 2.6MB），双击用浏览器打开即可；页面右下角“离线演示”浮标可查看说明并重置演示数据。
 
-- 交付产物：`output/造口随访-患者端离线版.html`（约 0.7MB，传手机用浏览器打开即可）与 `output/造口随访-患者端离线版.apk`（约 3.5MB，独立包名 `com.stomafollow.offline`，可与在线版 App 同时安装）
-- 演示账号：任意手机号 + 密码 `123456`（默认 `13800001111` 张三）；页面右下角“离线演示”浮标可查看说明并重置演示数据
+### 患者端离线版
+
+用本地数据模拟患者接口（登录、首页、随访计划与在线量表评分/预警、宣教阅读、智能问答与人工工单、活动报名、满意度问卷、康复报告、绑定码）。
+
+- 交付产物：`output/造口随访-患者端离线版.html`（单文件，传手机用浏览器打开即可）与 `output/造口随访-患者端离线版.apk`（约 3.5MB，独立包名 `com.stomafollow.offline`，可与在线版 App 同时安装）
+- 演示账号：任意手机号 + 密码 `123456`（默认 `13800001111` 张三）
 - 预置数据：张三，2026-06-01 出院，D0/D7/D30/D180 已完成，D90 待填在线量表（超过计划日期需填未按时原因）；宣教 4 篇、活动 2 个、工单 1 条、问卷 1 份；绑定码生成后约 12 秒模拟医护扫码绑定成功
-- 重新构建与验收：
+
+### 管理端离线版
+
+按在线后端真实响应采集的种子数据（`frontend/src/offline/staff-seed.js`）模拟全部管理端 / 医护端接口（`staff-mock.js`）：登录与图形验证码、统计概览与指标下钻/CSV 导出、患者档案与详情抽屉、随访执行与量表提交、预警处置、工单回复、量表与评分规则、宣教、AI 配置/知识库/问答记录、公益活动与报名名单、满意度问卷推送与汇总、系统管理（用户/角色权限/医护/医院/科室/字典/日志）；数据改动保存在本机浏览器，可反复重置演示。
+
+- 交付产物：`output/造口随访-管理端离线版.html`（单文件，双击用浏览器打开即可）
+- 演示账号：`admin / 123456`（科室负责人，登录页已预填）；`doctor1 / 123456`（医护，可查看医护工作台与移动端布局）；按登录页图片中的算式输入图形验证码答案
+- 预置数据：住院患者 3 人（张三、李四、王五）、肠外科 1 个科室、2 名医护账号、5 个随访量表、15 条随访计划、3 条预警、3 条工单、2 个活动、1 份已提交满意度问卷
+- 兼容说明：同一份离线包同时包含管理端与患者端页面，登录页底部可互相跳转（管理端登录页“我是患者，前往患者端”，患者端登录页“医护 / 科室负责人登录”）
+
+### 重新构建与验收
 
 ```bash
-cd frontend && npm run build:offline   # 产物 frontend/dist-offline/offline.html
-cd .. && npm run verify:offline        # 无网络 file:// 打开逐页验收（当前 23 断言，拦截全部外部请求）
+cd frontend
+npm run build:offline         # 患者端入口产物 frontend/dist-offline/offline.html
+npm run build:offline:staff   # 管理端入口产物 frontend/dist-offline-staff/offline-staff.html
+cd ..
+npm run verify:offline        # 患者端离线验收（23 断言，无网络 file:// 打开，拦截全部外部请求）
+npm run verify:offline:staff  # 管理端离线验收（45 断言，含登录验证码、各页面、关键交互、窄屏溢出与零外部请求）
 ```

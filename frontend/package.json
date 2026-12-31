@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "build:offline": "vite build --config vite.config.offline.js"
+    "build:offline": "vite build --config vite.config.offline.js",
+    "build:offline:staff": "vite build --config vite.config.offline-staff.js"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",

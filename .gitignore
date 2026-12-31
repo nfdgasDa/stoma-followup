@@ -24,3 +24,6 @@ frontend/android/local.properties
 
 # offline single-file demo build
 frontend/dist-offline/
+
+# offline staff single-file demo build
+frontend/dist-offline-staff/

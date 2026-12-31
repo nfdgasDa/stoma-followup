@@ -1,5 +1,6 @@
-// 患者端离线演示：用本地内存/浏览器存储模拟后端接口，所有数据不出本机
+// 患者端 / 管理端离线演示：用本地内存/浏览器存储模拟后端接口，所有数据不出本机
 import { api } from '../api'
+import { handleStaff, resetStaffData } from './staff-mock'
 
 const KEY = 'stoma_offline_demo_v1'
 const iso = (d = new Date()) => new Date(d).toISOString()
@@ -86,6 +87,7 @@ function save() {
 
 export function resetDemoData() {
   state = defaultState()
+  resetStaffData()
   try { localStorage.removeItem(KEY) } catch (e) {}
 }
 
@@ -187,6 +189,10 @@ function handle(config) {
   const params = config.params || {}
   let body = {}
   try { body = typeof config.data === 'string' ? JSON.parse(config.data || '{}') : (config.data || {}) } catch (e) {}
+
+  // 管理端页面（#/staff/...）走管理端 mock；患者端页面（#/patient/...）走患者端 mock
+  const hashPath = typeof location !== 'undefined' ? String(location.hash || '').replace(/^#/, '') : ''
+  if (hashPath.startsWith('/staff')) return handleStaff(method, url, params, body)
 
   // ---- 登录 / 退出 ----
   if (method === 'post' && url === '/api/auth/login') {
@@ -365,6 +371,10 @@ export function installOfflineMock() {
   api.defaults.adapter = async (config) => {
     await new Promise(r => setTimeout(r, 120))
     const res = handle(config)
+    if (res && res.__blob) {
+      const blob = new Blob([res.__blob.content], { type: res.__blob.type })
+      return { data: blob, status: 200, statusText: 'OK', headers: {}, config, request: {} }
+    }
     const status = res.__status || 200
     if (res.__status) delete res.__status
     // 模拟真实 HTTP 的序列化：每次返回全新对象，保证前端拿到的是独立数据
