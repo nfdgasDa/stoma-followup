@@ -18,6 +18,7 @@
             <el-tag v-if="!row.activity.listed" type="danger" size="small" style="margin-left:4px">已下架</el-tag>
           </template>
         </el-table-column>
+        <el-table-column label="成果" width="70"><template #default="{ row }"><el-tag v-if="row.activity.result" size="small" type="success">已展示</el-tag><span v-else class="muted">—</span></template></el-table-column>
         <el-table-column label="操作" width="250">
           <template #default="{ row }">
             <el-button link type="primary" @click="openSignups(row)">报名名单</el-button>
@@ -39,6 +40,7 @@
         <el-form-item label="地点" required><el-input v-model="form.location" /></el-form-item>
         <el-form-item label="名额" required><el-input-number v-model="form.quota" :min="1" /></el-form-item>
         <el-form-item label="简介"><el-input v-model="form.description" type="textarea" :rows="3" /></el-form-item>
+        <el-form-item label="成果展示"><el-input v-model="form.result" type="textarea" :rows="3" placeholder="活动结束后的成果展示内容（如参与人数、现场照片说明、患者反馈），保存后患者端活动详情可见" /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dlg = false">取消</el-button>
@@ -67,7 +69,7 @@ const isHead = user.role === 'HEAD'
 const rows = ref([])
 const loading = ref(false)
 const dlg = ref(false)
-const form = reactive({ id: null, title: '', startTime: '', location: '', quota: 20, description: '' })
+const form = reactive({ id: null, title: '', startTime: '', location: '', quota: 20, description: '', result: '' })
 const sDlg = ref(false)
 const sTitle = ref('')
 const signups = ref([])
@@ -79,7 +81,7 @@ async function load() {
   try { rows.value = await get('/api/activities') } catch (e) { ElMessage.error(e.message) } finally { loading.value = false }
 }
 function openEdit(a) {
-  Object.assign(form, a ? { id: a.id, title: a.title, startTime: a.startTime, location: a.location, quota: a.quota, description: a.description } : { id: null, title: '', startTime: '', location: '', quota: 20, description: '' })
+  Object.assign(form, a ? { id: a.id, title: a.title, startTime: a.startTime, location: a.location, quota: a.quota, description: a.description, result: a.result || '' } : { id: null, title: '', startTime: '', location: '', quota: 20, description: '', result: '' })
   dlg.value = true
 }
 async function save() {

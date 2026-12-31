@@ -49,10 +49,14 @@ public class SurveyController {
         List<Map<String, Object>> out = new ArrayList<>();
         for (Patient p : patients) {
             boolean d180 = planRepo.findByPatientIdOrderByPlanDateAsc(p.getId()).stream().anyMatch(pl -> "D180".equals(pl.getTimepoint()) && "DONE".equals(pl.getStatus()));
-            SurveyPush push = pushRepo.findByPatientId(p.getId()).orElse(null);
+            List<SurveyPush> pushes = pushRepo.findByPatientIdOrderByIdDesc(p.getId());
+            SurveyPush push = pushes.stream().filter(x -> "PUSHED".equals(x.getStatus())).findFirst().orElse(pushes.isEmpty() ? null : pushes.get(0));
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("patientId", p.getId()); m.put("patientName", p.getName()); m.put("inpatientNo", p.getInpatientNo());
             m.put("d180Done", d180); m.put("push", push);
+            m.put("pushes", pushes);
+            List<String> doneTps = planRepo.findByPatientIdOrderByPlanDateAsc(p.getId()).stream().filter(pl -> "DONE".equals(pl.getStatus())).map(FollowupPlan::getTimepoint).toList();
+            m.put("doneTimepoints", doneTps);
             out.add(m);
         }
         return ApiResult.ok(out);
@@ -63,7 +67,8 @@ public class SurveyController {
         Long pid = Long.valueOf(String.valueOf(body.get("patientId")));
         Patient p = patientRepo.findById(pid).orElseThrow(() -> new BizException("患者不存在"));
         if (!inScope(p)) { logService.log("AUTH", "越权推送问卷:" + pid, "拒绝"); throw new BizException(403, "无权限操作该患者"); }
-        return ApiResult.ok(sv.push(pid));
+        String stage = body.get("stage") == null || String.valueOf(body.get("stage")).isBlank() ? null : String.valueOf(body.get("stage"));
+        return ApiResult.ok(sv.push(pid, stage));
     }
     @PostMapping("/api/survey/push/{id}/remind")
     public ApiResult<SurveyPush> remind(@PathVariable Long id) {
@@ -71,6 +76,27 @@ public class SurveyController {
         Patient p = patientRepo.findById(push.getPatientId()).orElseThrow(() -> new BizException("患者不存在"));
         if (!inScope(p)) throw new BizException(403, "无权限操作该患者");
         return ApiResult.ok(sv.remind(id));
+    }
+    @GetMapping("/api/survey/stages")
+    public ApiResult<Map<String, Object>> stages() {
+        SysUser u = AuthContext.require();
+        if (!"HEAD".equals(u.getRole()) && !"DOCTOR".equals(u.getRole())) throw new BizException(403, "无权限");
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("stages", sv.stages()); m.put("autoPush", sv.autoPushEnabled());
+        return ApiResult.ok(m);
+    }
+    @PutMapping("/api/survey/stages")
+    public ApiResult<List<SurveyStage>> saveStages(@RequestBody Map<String, Object> body) {
+        requireHead();
+        @SuppressWarnings("unchecked") List<Map<String, Object>> list = (List<Map<String, Object>>) body.get("stages");
+        return ApiResult.ok(sv.saveStages(list));
+    }
+    @PostMapping("/api/survey/auto-push")
+    public ApiResult<Map<String, Object>> autoPush(@RequestBody Map<String, Object> body) {
+        requireHead();
+        sv.setAutoPush(Boolean.parseBoolean(String.valueOf(body.get("enabled"))));
+        logService.log("UPDATE", "满意度问卷", "随访后自动推送=" + (sv.autoPushEnabled() ? "开启" : "关闭"));
+        return ApiResult.ok(Map.of("autoPush", sv.autoPushEnabled()));
     }
     @GetMapping("/api/survey/summary")
     public ApiResult<Map<String, Object>> summary(@RequestParam(required = false) String from, @RequestParam(required = false) String to) {
@@ -81,7 +107,7 @@ public class SurveyController {
     @GetMapping("/api/patient/survey")
     public ApiResult<Map<String, Object>> mySurvey() {
         Patient p = me();
-        SurveyPush push = pushRepo.findByPatientId(p.getId()).orElse(null);
+        SurveyPush push = pushRepo.findByPatientIdOrderByIdDesc(p.getId()).stream().filter(x -> "PUSHED".equals(x.getStatus())).findFirst().orElse(null);
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("push", push);
         m.put("questions", push == null ? List.of() : sv.questions(true));

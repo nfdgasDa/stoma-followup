@@ -119,6 +119,13 @@ await clickText('.el-dialog button', '提交随访'); await sleep(1400)
 t = await text()
 check('followup submitted', t.includes('随访已提交') && t.includes('逾期 (1)'), '')
 await shot('04-followup')
+await clickText('.el-tabs__item', '随访计划'); await sleep(900)
+t = await text()
+check('followup plan templates tab', t.includes('任务名称') && t.includes('医护群组') && t.includes('随访策略') && t.includes('出院前评估'), '')
+await clickText('.el-tabs__item', '随访记录'); await sleep(900)
+t = await text()
+check('followup records tab', t.includes('执行人') && t.includes('随访时间') && t.includes('王五'), '')
+await clickText('.el-tabs__item', '随访执行'); await sleep(500)
 
 // ===== 5. 预警处理 =====
 await page.goto(base + '#/staff/warnings', { waitUntil: 'load' }); await sleep(1300)
@@ -146,7 +153,7 @@ await shot('05-tickets')
 // ===== 7. 量表与评分规则 =====
 await page.goto(base + '#/staff/scales', { waitUntil: 'load' }); await sleep(1300)
 t = await text()
-check('scales list', t.includes('随访量表') && t.includes('出院前评估量表') && t.includes('健康教育效果量表'), '')
+check('scales list', t.includes('随访量表') && t.includes('出院前评估量表') && t.includes('健康教育效果量表') && t.includes('新增量表') && t.includes('通用'), '')
 await clickText('.el-tabs__item', '评分规则与映射'); await sleep(900)
 t = await text()
 check('rules & mapping tab', t.includes('评分规则与映射') && t.includes('D0') && t.includes('SCALE_D180'), '')
@@ -155,7 +162,7 @@ await shot('06-rules')
 // ===== 8. 健康宣教 / AI / 公益活动 / 满意度 =====
 await page.goto(base + '#/staff/edu', { waitUntil: 'load' }); await sleep(1300)
 t = await text()
-check('edu articles', t.includes('健康宣教') && t.includes('造口袋更换七步法') && t.includes('已发布') && t.includes('草稿'), '')
+check('edu articles', t.includes('健康宣教') && t.includes('造口袋更换七步法') && t.includes('已发布') && t.includes('草稿') && t.includes('推送给患者'), '')
 await clickText('.el-tabs__item', '出院宣教'); await sleep(800)
 t = await text()
 check('edu discharge todo tab', t.includes('标记复评完成') && t.includes('复诊时间'), '')
@@ -172,7 +179,7 @@ check('ai qa records tab', t.includes('xyzzy 量子力学') && t.includes('造�
 
 await page.goto(base + '#/staff/activities', { waitUntil: 'load' }); await sleep(1300)
 t = await text()
-check('activities list', t.includes('公益活动') && t.includes('造口患者联谊会') && t.includes('世界造口日义诊'), '')
+check('activities list', t.includes('公益活动') && t.includes('造口患者联谊会') && t.includes('世界造口日义诊') && t.includes('成果'), '')
 await clickText('.el-table__body button', '名单'); await sleep(900)
 t = await text()
 check('activity signups dialog', t.includes('138****1111') && t.includes('报名'), '')
@@ -181,9 +188,9 @@ await shot('07-activity')
 await page.goto(base + '#/staff/survey', { waitUntil: 'load' }); await sleep(1300)
 t = await text()
 check('survey questions tab', t.includes('问卷题目管理') && t.includes('单选题') && t.includes('建议题') && t.includes('保存问卷题目'), '')
-await clickText('.el-tabs__item', '推送与回收'); await sleep(900)
+await clickText('.el-tabs__item', '阶段与推送'); await sleep(900)
 t = await text()
-check('survey push tab', t.includes('已推送') || t.includes('推送问卷'), t.includes('李四') ? '' : '')
+check('survey push tab', (t.includes('已推送') || t.includes('推送问卷')) && t.includes('李四') && t.includes('自动推送') && t.includes('阶段'), '')
 await clickText('.el-tabs__item', '评价汇总'); await sleep(900)
 t = await text()
 check('survey summary tab', t.includes('已回收') && t.includes('均分') && t.includes('整体满意度'), '')
@@ -195,7 +202,6 @@ const sysTabs = [
   ['roles', '角色与权限', '医护 · 权限矩阵'],
   ['staff', '医护人员管理', '李护士'],
   ['hospitals', '医院管理', '重庆医科大学附属第一医院'],
-  ['depts', '科室管理', '肠外科'],
   ['dicts', '数据字典', '回肠造口'],
   ['logs', '操作日志', 'LOGIN']
 ]
@@ -204,6 +210,19 @@ for (const [tab, label, kw] of sysTabs) {
   t = await text()
   check(`system tab: ${tab}`, t.includes(label) && t.includes(kw), '')
 }
+check('system has no dept management tab', !(await text()).includes('科室管理'), '')
+// 医护个人二维码弹窗
+await page.goto(base + '#/staff/system?tab=staff', { waitUntil: 'load' }); await sleep(1400)
+await page.evaluate(() => {
+  const rows = document.querySelectorAll('.el-table__body tr')
+  for (const r of rows) { const btn = [...r.querySelectorAll('button')].find(b => b.innerText.includes('个人二维码') && !b.disabled); if (btn) { btn.click(); break } }
+})
+await sleep(900)
+t = await text()
+check('staff qr dialog', t.includes('医护个人二维码') && t.includes('重新生成') && t.includes('下载二维码'), '')
+const qrImgOk = await page.evaluate(() => { const i = document.querySelector('.qr-img'); return !!i && i.src.startsWith('data:image') })
+check('staff qr image rendered', qrImgOk, '')
+await page.click('.el-dialog__headerbtn'); await sleep(500)
 // 角色权限保存
 await page.goto(base + '#/staff/system?tab=roles', { waitUntil: 'load' }); await sleep(1500)
 await clickText('.role-card', '医护'); await sleep(400)

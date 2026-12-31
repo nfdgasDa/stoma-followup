@@ -21,10 +21,13 @@ public class EduController {
     private final PatientRepo patientRepo;
     private final PatientService patientService;
     private final LogService logService;
+    private final EduPushRepo pushRepo;
     public EduController(EduService eduService, EduArticleRepo articleRepo, EduReadRepo readRepo, DischargeEduRepo dischargeRepo,
-                         PatientRepo patientRepo, PatientService patientService, LogService logService, PermissionService permService) {
+                         PatientRepo patientRepo, PatientService patientService, LogService logService, PermissionService permService,
+                         EduPushRepo pushRepo) {
         this.eduService = eduService; this.articleRepo = articleRepo; this.readRepo = readRepo; this.dischargeRepo = dischargeRepo;
         this.patientRepo = patientRepo; this.patientService = patientService; this.logService = logService; this.permService = permService;
+        this.pushRepo = pushRepo;
     }
     private final PermissionService permService;
     private void requireHead() { permService.require("edu:manage"); }
@@ -40,7 +43,7 @@ public class EduController {
         all.stream().filter(a -> status == null || status.isBlank() || status.equals(a.getStatus()))
            .filter(a -> keyword == null || keyword.isBlank() || (a.getTitle() != null && a.getTitle().contains(keyword)))
            .sorted(Comparator.comparing((EduArticle a) -> Boolean.TRUE.equals(a.getPinned())).reversed().thenComparing(EduArticle::getId, Comparator.reverseOrder()))
-           .forEach(a -> { Map<String, Object> m = new LinkedHashMap<>(); m.put("article", a); m.put("readCount", readRepo.countByArticleId(a.getId())); out.add(m); });
+           .forEach(a -> { Map<String, Object> m = new LinkedHashMap<>(); m.put("article", a); m.put("readCount", readRepo.countByArticleId(a.getId())); m.put("pushCount", pushRepo.countByArticleId(a.getId())); out.add(m); });
         return ApiResult.ok(out);
     }
     @PostMapping("/api/edu/articles")
@@ -55,6 +58,49 @@ public class EduController {
     public ApiResult<EduArticle> pin(@PathVariable Long id) { requireHead(); return ApiResult.ok(eduService.pin(id)); }
     @DeleteMapping("/api/edu/articles/{id}")
     public ApiResult<Void> delete(@PathVariable Long id) { requireHead(); eduService.delete(id); return ApiResult.ok(); }
+    /** 向指定患者（或全部在管患者）推送已发布宣教文章 */
+    @PostMapping("/api/edu/articles/{id}/push")
+    @SuppressWarnings("unchecked")
+    public ApiResult<Map<String, Object>> push(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        requireHead();
+        EduArticle a = articleRepo.findById(id).orElseThrow(() -> new BizException("文章不存在"));
+        if (!"PUBLISHED".equals(a.getStatus())) throw new BizException("仅已发布的文章可推送，请先发布");
+        List<Patient> all = patientRepo.findAll().stream().filter(p -> "ACTIVE".equals(p.getStatus())).toList();
+        List<Long> ids = new ArrayList<>();
+        if (body.get("patientIds") instanceof List<?> l && !l.isEmpty()) {
+            for (Object o : l) ids.add(Long.valueOf(String.valueOf(o)));
+        } else {
+            for (Patient p : all) ids.add(p.getId());
+        }
+        if (ids.isEmpty()) throw new BizException("请选择要推送的患者");
+        int pushed = 0;
+        for (Long pid : ids) {
+            if (patientRepo.findById(pid).isEmpty()) throw new BizException("患者不存在：" + pid);
+            if (pushRepo.existsByArticleIdAndPatientId(id, pid)) continue;
+            EduPush ep = new EduPush();
+            ep.setArticleId(id); ep.setPatientId(pid); ep.setPushedBy(AuthContext.require().getId()); ep.setPushedAt(java.time.LocalDateTime.now());
+            pushRepo.save(ep); pushed++;
+        }
+        logService.log("EDU_PUSH", "宣教文章:" + a.getTitle(), "推送" + pushed + "人");
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("pushed", pushed); m.put("pushCount", pushRepo.countByArticleId(id));
+        return ApiResult.ok(m);
+    }
+    @GetMapping("/api/edu/articles/{id}/pushes")
+    public ApiResult<List<Map<String, Object>>> pushes(@PathVariable Long id) {
+        SysUser u = AuthContext.require();
+        if (!"HEAD".equals(u.getRole()) && !"DOCTOR".equals(u.getRole())) throw new BizException(403, "无权限");
+        Map<Long, String> names = new HashMap<>();
+        for (Patient p : patientRepo.findAll()) names.put(p.getId(), p.getName());
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (EduPush ep : pushRepo.findByArticleId(id)) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", ep.getId()); m.put("patientId", ep.getPatientId()); m.put("patientName", names.get(ep.getPatientId()));
+            m.put("pushedAt", ep.getPushedAt());
+            out.add(m);
+        }
+        return ApiResult.ok(out);
+    }
     // ---- 患者端 ----
     @GetMapping("/api/patient/edu/articles")
     public ApiResult<List<Map<String, Object>>> patientList() {

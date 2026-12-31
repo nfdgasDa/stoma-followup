@@ -191,6 +191,27 @@ t = await text()
 check('bind success simulated', t.includes('绑定成功'))
 await shot('14-bind-success')
 
+// 医护个人二维码扫码注册
+await page.goto(pathToFileURL(FILE).href + '#/patient/register?staffId=1&t=offline-demo', { waitUntil: 'load' })
+await sleep(1000)
+t = await text()
+check('register page via staff qr', t.includes('患者扫码注册') && t.includes('填写患者与家属信息') && t.includes('李护士') && t.includes('家属信息'))
+await page.evaluate(() => {
+  const set = (ph, v) => { const el = [...document.querySelectorAll('input')].find(i => i.placeholder && i.placeholder.includes(ph)); if (el) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })) } }
+  set('真实姓名', '扫码患者'); set('年龄', '58'); set('用于登录患者端', '13917170017'); set('ZY2026001', 'ZY2026099'); set('家属姓名', '王家属'); set('配偶', '配偶'); set('用于紧急联系', '13917170018')
+})
+await sleep(200)
+await page.evaluate(() => { const r = [...document.querySelectorAll('.van-radio')].find(x => x.innerText.includes('男')); if (r) r.click() })
+await sleep(200)
+await clickText('button', '提交并完成绑定')
+await sleep(1300)
+t = await text()
+check('register submitted', t.includes('注册成功') && t.includes('李护士') && t.includes('13917170017'))
+await page.goto(pathToFileURL(FILE).href + '#/patient/register?staffId=1', { waitUntil: 'load' })
+await page.reload({ waitUntil: 'load' })
+await sleep(900)
+check('register rejects missing token', (await text()).includes('二维码已失效'))
+
 // 我的
 await page.goto(pathToFileURL(FILE).href + '#/patient/mine', { waitUntil: 'load' })
 await sleep(900)

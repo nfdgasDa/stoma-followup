@@ -26,10 +26,12 @@
               <template #default="{ row }"><el-tag size="small" :type="row.article.status === 'PUBLISHED' ? 'success' : row.article.status === 'DRAFT' ? 'info' : 'warning'">{{ stLabel(row.article.status) }}</el-tag></template>
             </el-table-column>
             <el-table-column prop="readCount" label="已读" width="70" />
+            <el-table-column label="已推送" width="80"><template #default="{ row }">{{ row.pushCount || 0 }}</template></el-table-column>
             <el-table-column label="发布时间" width="140"><template #default="{ row }">{{ fmtDate(row.article.publishedAt) }}</template></el-table-column>
-            <el-table-column v-if="isHead" label="操作" width="230">
+            <el-table-column v-if="isHead" label="操作" width="300">
               <template #default="{ row }">
                 <el-button link type="primary" @click="openEdit(row.article)">编辑</el-button>
+                <el-button v-if="row.article.status === 'PUBLISHED'" link type="success" @click="openPush(row.article)">推送给患者</el-button>
                 <el-button v-if="row.article.status !== 'PUBLISHED'" link type="success" @click="publish(row.article)">发布</el-button>
                 <el-button v-if="row.article.status === 'PUBLISHED' && !row.article.pinned" link type="warning" @click="pin(row.article)">置顶</el-button>
                 <el-button v-if="row.article.status === 'PUBLISHED'" link type="danger" @click="offline(row.article)">下架</el-button>
@@ -67,6 +69,21 @@
         <el-button type="primary" @click="save">保存</el-button>
       </template>
     </el-dialog>
+    <el-dialog v-model="pushDlg" :title="`推送宣教 · ${pushArticle?.title || ''}`" width="520px">
+      <div class="muted mb12">选择接收患者（默认全部），推送后患者端“健康宣教”中可见；已下架文章不可见，展示与发布状态一致。</div>
+      <div class="flex gap8 mb12">
+        <el-button size="small" @click="selectAllPatients(true)">全选</el-button>
+        <el-button size="small" @click="selectAllPatients(false)">清空</el-button>
+        <span class="muted">已选 {{ pushPatients.length }} 人</span>
+      </div>
+      <el-checkbox-group v-model="pushPatients" style="display:flex;flex-direction:column;gap:4px;max-height:260px;overflow:auto">
+        <el-checkbox v-for="p in patientOptions" :key="p.id" :label="p.id">{{ p.name }}（{{ p.inpatientNo }}）</el-checkbox>
+      </el-checkbox-group>
+      <template #footer>
+        <el-button @click="pushDlg = false">取消</el-button>
+        <el-button type="primary" @click="submitPush">推送</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 <script setup>
@@ -84,6 +101,28 @@ const todos = ref([])
 const todoLoading = ref(false)
 const dlg = ref(false)
 const form = reactive({ id: null, title: '', category: '', content: '', videoUrl: '', source: '' })
+const pushDlg = ref(false)
+const pushArticle = ref(null)
+const patientOptions = ref([])
+const pushPatients = ref([])
+function selectAllPatients(all) { pushPatients.value = all ? patientOptions.value.map(p => p.id) : [] }
+async function openPush(a) {
+  pushArticle.value = a
+  try {
+    patientOptions.value = await get('/api/patients')
+    pushPatients.value = patientOptions.value.map(p => p.id)
+  } catch (e) { ElMessage.error(e.message) }
+  pushDlg.value = true
+}
+async function submitPush() {
+  if (!pushPatients.value.length) return ElMessage.warning('请至少选择 1 位患者')
+  try {
+    const r = await post(`/api/edu/articles/${pushArticle.value.id}/push`, { patientIds: pushPatients.value })
+    ElMessage.success(`已推送 ${r.pushed} 位患者（累计推送 ${r.pushCount} 人）`)
+    pushDlg.value = false
+    load()
+  } catch (e) { ElMessage.error(e.message) }
+}
 
 const stLabel = s => ({ DRAFT: '草稿', PUBLISHED: '已发布', OFFLINE: '已下架' }[s] || s)
 

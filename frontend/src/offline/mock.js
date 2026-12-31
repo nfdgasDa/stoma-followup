@@ -189,6 +189,7 @@ function handle(config) {
   const params = config.params || {}
   let body = {}
   try { body = typeof config.data === 'string' ? JSON.parse(config.data || '{}') : (config.data || {}) } catch (e) {}
+  let m = null
 
   // 管理端页面（#/staff/...）走管理端 mock；患者端页面（#/patient/...）走患者端 mock
   const hashPath = typeof location !== 'undefined' ? String(location.hash || '').replace(/^#/, '') : ''
@@ -362,6 +363,21 @@ function handle(config) {
     const expired = new Date(b.expireAt).getTime() < Date.now()
     const bound = Date.now() - b.createdAt > 12000
     return ok({ valid: !expired, bound })
+  }
+
+  // ---- 患者扫描医护二维码注册（离线演示：返回演示医护人员并模拟注册成功） ----
+  if ((m = url.match(/^\/api\/patient\/register\/staff\/(\d+)$/)) && method === 'get') {
+    if (!params.t) return fail('二维码已失效，请向医护人员索取最新二维码')
+    return ok({ id: Number(m[1]), name: '李护士', title: '造口治疗师', role: 'DOCTOR', deptName: '肠外科', hospitalName: '重庆医科大学附属第一医院' })
+  }
+  if (method === 'post' && url === '/api/patient/register') {
+    if (!body.staffId) return fail('缺少医护人员编号')
+    if (!body.t) return fail('二维码已失效，请向医护人员索取最新二维码')
+    if (!body.name || !body.gender || !body.phone || !body.inpatientNo) return fail('姓名、性别、手机号、住院号必填')
+    if (!/^1[3-9]\d{9}$/.test(String(body.phone))) return fail('手机号格式不正确')
+    if (!body.familyName || !body.familyRelation || !body.familyPhone) return fail('家属姓名、关系、联系电话必填')
+    if (!/^1[3-9]\d{9}$/.test(String(body.familyPhone))) return fail('家属手机号格式不正确')
+    return ok({ patientId: 9001, username: body.phone, name: body.name, staffName: '李护士' })
   }
 
   return { __status: 404, code: 404, message: `离线演示版未实现接口：${method.toUpperCase()} ${url}` }

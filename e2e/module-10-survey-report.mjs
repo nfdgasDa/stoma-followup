@@ -21,8 +21,10 @@ try {
   const origQs = r.json?.data || []
   check('满意度问卷为 5 道单选 + 1 条建议', origQs.length === 6 && origQs.filter(q => q.type === 'SINGLE').length === 5, JSON.stringify(origQs.map(q => q.type)))
 
-  r = await call('PUT', '/api/survey/questions', { token: adminToken, body: origQs.slice(0, 5) })
-  check('非 6 题结构被拒绝', r.status === 400 && /5 道单选题 \+ 1 条建议/.test(r.json?.message || ''), JSON.stringify(r.json))
+  r = await call('PUT', '/api/survey/questions', { token: adminToken, body: [{ title: '只有建议题', type: 'TEXT', enabled: true, options: [] }] })
+  check('无单选题的问卷被拒绝', r.status === 400 && /至少需要 1 道单选题/.test(r.json?.message || ''), JSON.stringify(r.json))
+  r = await call('PUT', '/api/survey/questions', { token: adminToken, body: [] })
+  check('空问卷被拒绝', r.status === 400 && /至少需要 1 道题目/.test(r.json?.message || ''), JSON.stringify(r.json))
   r = await call('PUT', '/api/survey/questions', { token: docToken, body: origQs })
   check('非科室负责人不可保存问卷题目（403）', r.status === 403, JSON.stringify(r.json))
 

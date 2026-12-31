@@ -21,7 +21,24 @@ function seedState() {
   s.auth = null
   s.pwd = { admin: '123456', doctor1: '123456' }
   s.captcha = null
-  s.seq = { user: 100, patient: 10, dept: 10, hosp: 10, dict: 100, log: 6000, activity: 10, knowledge: 100, edu: 10, surveyPush: 100, assessment: 10, dischargeEdu: 10, signup: 10, warn: 10 }
+  s.seq = { user: 100, patient: 10, dept: 10, hosp: 10, dict: 100, log: 6000, activity: 10, knowledge: 100, edu: 10, surveyPush: 100, assessment: 10, dischargeEdu: 10, signup: 10, warn: 10, template: 10 }
+  s.surveyStages = [
+    { id: 1, code: 'D0', title: '出院前阶段', sort: 1, enabled: true },
+    { id: 2, code: 'D7', title: '出院后 1 周', sort: 2, enabled: true },
+    { id: 3, code: 'D30', title: '出院后 1 个月', sort: 3, enabled: true },
+    { id: 4, code: 'D90', title: '出院后 3 个月', sort: 4, enabled: true },
+    { id: 5, code: 'D180', title: '出院后 6 个月（末期总评）', sort: 5, enabled: true }
+  ]
+  s.surveyAutoPush = false
+  s.eduPushes = {}
+  s.planTemplates = [
+    ['出院前评估', 'FOLLOWUP', 'D0', 0, 'CLINIC', '主管医护', '出院当日完成；逾期 1 天提醒'],
+    ['健康教育效果评价', 'EDU', 'D7', 7, 'ONLINE', '主管医护', '出院后第 7 天；逾期 3 天推送复评'],
+    ['自我护理能力评估', 'FOLLOWUP', 'D30', 30, 'PHONE', '科室医护组', '出院后第 30 天；逾期 7 天升级失访风险'],
+    ['心理社会适应评估', 'FOLLOWUP', 'D90', 90, 'PHONE', '造口专科护士', '出院后第 90 天；逾期 7 天升级失访风险'],
+    ['原发病监测与总评', 'REVIEW', 'D180', 180, 'PHONE', '造口专科护士', '出院后第 180 天；完成后推送满意度问卷']
+  ].map((d, i) => ({ id: i + 1, name: d[0], taskType: d[1], timepoint: d[2], offsetDays: d[3], mode: d[4], staffGroup: d[5], strategy: d[6], enabled: true, scaleId: (s.scales.find(x => x.scale.timepoint === d[2]) || {}).scale?.id || null, createdAt: nowIso() }))
+  if (!Array.isArray(s.eduPushes._list)) s.eduPushes = { _list: [] }
   return s
 }
 
@@ -67,6 +84,10 @@ function userView(u) {
   }
 }
 function patientName(id) { return (state.patients.find(p => p.id === id) || {}).name || `#${id}` }
+function staffView(u) {
+  if (!u.qrToken) u.qrToken = 'offline' + String(u.id).padStart(4, '0')
+  return { ...userView(u), qrToken: u.qrToken, qrContent: `https://demo.offline/patient/register?staffId=${u.id}&t=${u.qrToken}` }
+}
 
 // ---------- 验证码 ----------
 function makeCaptcha() {
@@ -251,7 +272,7 @@ export function handleStaff(method, url, params, body) {
     return ok(list)
   }
   if (method === 'get' && url === '/api/admin/staff') {
-    return ok(state.users.filter(u => u.role !== 'PATIENT').map(userView))
+    return ok(state.users.filter(u => u.role !== 'PATIENT').map(staffView))
   }
   if (method === 'post' && url === '/api/admin/users') {
     if (!b.username || !b.realName) return fail('账号、姓名必填')
@@ -299,6 +320,29 @@ export function handleStaff(method, url, params, body) {
     addLog('UNLOCK_USER', '用户:' + u.username)
     save()
     return ok(userView(u))
+  }
+  if ((m = url.match(/^\/api\/admin\/users\/(\d+)\/regenerate-qr$/)) && method === 'post') {
+    const u = state.users.find(x => x.id === Number(m[1]))
+    if (!u) return fail('用户不存在', 404)
+    if (u.role === 'PATIENT') return fail('患者账号没有个人二维码')
+    u.qrToken = 'offline' + Math.random().toString(36).slice(2, 8)
+    addLog('REGEN_QR', '医护:' + u.username, '重新生成个人二维码，旧二维码立即失效')
+    save()
+    return ok(staffView(u))
+  }
+  if ((m = url.match(/^\/api\/admin\/users\/(\d+)$/)) && method === 'delete') {
+    const idx = state.users.findIndex(x => x.id === Number(m[1]))
+    if (idx < 0) return fail('用户不存在', 404)
+    const u = state.users[idx]
+    if (u.role === 'HEAD') return fail('科室负责人账号不可删除')
+    if (u.role !== 'PATIENT') {
+      const cnt = state.patients.filter(x => x.doctorId === u.id).length
+      if (cnt > 0) return fail('该医护人员名下仍有在管患者（' + cnt + ' 人），不可删除，可改为停用')
+    }
+    state.users.splice(idx, 1)
+    addLog('DELETE_USER', '用户:' + u.username)
+    save()
+    return ok(null)
   }
 
   // ===== 角色与权限 =====
@@ -403,13 +447,33 @@ export function handleStaff(method, url, params, body) {
 
   // ===== 量表 =====
   if (method === 'get' && url === '/api/scales') return ok(state.scales)
+  if (method === 'post' && url === '/api/scales') {
+    if (!b.name || !String(b.name).trim()) return fail('量表名称必填')
+    if (!b.code || !String(b.code).trim()) return fail('量表编码必填')
+    if (state.scales.some(x => x.scale.code === String(b.code).trim())) return fail('量表编码已存在')
+    const id = state.scales.reduce((mx, x) => Math.max(mx, x.scale.id), 0) + 1
+    const sc = { id, code: String(b.code).trim(), name: b.name, timepoint: b.timepoint || 'D7', description: b.description || '', maxScore: 0, enabled: b.enabled !== false, disease: b.disease || '通用', deptId: b.deptId || null }
+    state.scales.push({ scale: sc, questions: [] })
+    addLog('CREATE_SCALE', '量表:' + sc.name); save()
+    return ok(sc)
+  }
   if ((m = url.match(/^\/api\/scales\/(\d+)$/)) && method === 'put') {
     const sc = state.scales.find(x => x.scale.id === Number(m[1]))
     if (!sc) return fail('量表不存在', 404)
     if (b.name !== undefined) sc.scale.name = b.name
     if (b.description !== undefined) sc.scale.description = b.description
     if (b.enabled !== undefined) sc.scale.enabled = !!b.enabled
+    if (b.timepoint !== undefined) sc.scale.timepoint = b.timepoint
+    if (b.disease !== undefined) sc.scale.disease = b.disease
+    if (b.deptId !== undefined) sc.scale.deptId = b.deptId
     addLog('UPDATE_SCALE', '量表:' + sc.scale.name); save()
+    return ok(sc.scale)
+  }
+  if ((m = url.match(/^\/api\/scales\/(\d+)\/toggle$/)) && method === 'post') {
+    const sc = state.scales.find(x => x.scale.id === Number(m[1]))
+    if (!sc) return fail('量表不存在', 404)
+    sc.scale.enabled = !sc.scale.enabled
+    addLog(sc.scale.enabled ? 'ENABLE_SCALE' : 'DISABLE_SCALE', '量表:' + sc.scale.name); save()
     return ok(sc.scale)
   }
   if ((m = url.match(/^\/api\/scales\/(\d+)\/questions$/)) && method === 'put') {
@@ -427,11 +491,68 @@ export function handleStaff(method, url, params, body) {
     return ok(sc.questions)
   }
   if ((m = url.match(/^\/api\/scales\/(\d+)$/)) && method === 'delete') {
-    const sc = state.scales.find(x => x.scale.id === Number(m[1]))
-    if (!sc) return fail('量表不存在', 404)
-    sc.scale.enabled = false
-    addLog('DISABLE_SCALE', '量表:' + sc.scale.name); save()
-    return ok(sc.scale)
+    const idx = state.scales.findIndex(x => x.scale.id === Number(m[1]))
+    if (idx < 0) return fail('量表不存在', 404)
+    const sc = state.scales[idx]
+    const referenced = state.fupTodo.some(x => x.timepoint === sc.scale.timepoint) || Object.keys(state.records || {}).some(k => state.records[k] && state.fupTodo.some(x => x.planId === Number(k) && x.timepoint === sc.scale.timepoint))
+    if (referenced || state.scales.length <= 1) {
+      sc.scale.enabled = false
+      addLog('DISABLE_SCALE', '量表:' + sc.scale.name); save()
+      return ok(sc.scale)
+    }
+    state.scales.splice(idx, 1)
+    addLog('DELETE_SCALE', '量表:' + sc.scale.name); save()
+    return ok(null)
+  }
+  // ===== 随访计划模板 =====
+  if (method === 'get' && url === '/api/plan-templates') {
+    return ok(state.planTemplates.map(t => ({ template: t, scaleName: (state.scales.find(x => x.scale.id === t.scaleId) || {}).scale?.name || null })))
+  }
+  if (method === 'post' && url === '/api/plan-templates') {
+    if (!b.name || !String(b.name).trim()) return fail('任务名称必填')
+    if (!b.taskType) return fail('任务类型必选')
+    if (!b.timepoint) return fail('随访时点必填')
+    if (b.offsetDays == null || Number(b.offsetDays) < 0) return fail('随访策略（出院后第 N 天）须为非负整数')
+    if (!b.staffGroup || !String(b.staffGroup).trim()) return fail('随访医护人员群组必选')
+    if (!b.mode) return fail('随访方式必选')
+    const t = { id: ++state.seq.template, name: b.name, taskType: b.taskType, timepoint: b.timepoint, offsetDays: Number(b.offsetDays), scaleId: b.scaleId || null, staffGroup: b.staffGroup, mode: b.mode, strategy: b.strategy || '', enabled: b.enabled !== false, createdAt: nowIso() }
+    state.planTemplates.push(t); state.planTemplates.sort((a, c) => a.offsetDays - c.offsetDays)
+    addLog('CREATE_PLAN_TEMPLATE', '随访计划:' + t.name); save()
+    return ok(t)
+  }
+  if ((m = url.match(/^\/api\/plan-templates\/(\d+)$/)) && method === 'put') {
+    const t = state.planTemplates.find(x => x.id === Number(m[1]))
+    if (!t) return fail('随访计划不存在', 404)
+    if (!b.name || !String(b.name).trim()) return fail('任务名称必填')
+    if (!b.staffGroup || !String(b.staffGroup).trim()) return fail('随访医护人员群组必选')
+    Object.assign(t, { name: b.name, taskType: b.taskType, timepoint: b.timepoint, offsetDays: Number(b.offsetDays), scaleId: b.scaleId || null, staffGroup: b.staffGroup, mode: b.mode, strategy: b.strategy || '', enabled: b.enabled !== false })
+    state.planTemplates.sort((a, c) => a.offsetDays - c.offsetDays)
+    addLog('UPDATE_PLAN_TEMPLATE', '随访计划:' + t.name); save()
+    return ok(t)
+  }
+  if ((m = url.match(/^\/api\/plan-templates\/(\d+)$/)) && method === 'delete') {
+    const idx = state.planTemplates.findIndex(x => x.id === Number(m[1]))
+    if (idx < 0) return fail('随访计划不存在', 404)
+    const t = state.planTemplates[idx]; state.planTemplates.splice(idx, 1)
+    addLog('DELETE_PLAN_TEMPLATE', '随访计划:' + t.name); save()
+    return ok(null)
+  }
+  // ===== 随访记录查询 =====
+  if (method === 'get' && url === '/api/followup-records') {
+    const rows = []
+    state.fupTodo.filter(x => x.group === 'DONE' || x.status === 'DONE').forEach((x, i) => {
+      const pt = state.patientDetails[x.patientId] || {}
+      const docName = (state.users.find(u => u.id === pt.doctorId) || {}).realName || pt.doctorName || '李护士'
+      const rec = state.records[x.planId] || {}
+      rows.push({ id: 1000 + x.planId, planId: x.planId, patientId: x.patientId, patientName: x.patientName, doctorId: pt.doctorId || 2, doctorName: docName, timepoint: x.timepoint, mode: x.mode, filledBy: 'STAFF', scaleName: (state.scales.find(sc => sc.scale.timepoint === x.timepoint) || {}).scale?.name || null, totalScore: rec.totalScore ?? 88, maxScore: rec.maxScore ?? 100, masteryRate: rec.masteryRate ?? 0.88, level: rec.level || '良好', chiefComplaint: rec.chiefComplaint || '', advice: rec.advice || '按计划完成随访，情况稳定', makeup: !!x.makeup, lateReason: x.lateReason || null, actualDate: x.actualDate || x.planDate, createdAt: (x.actualDate || x.planDate) + 'T10:00:00', answers: rec.answers || JSON.stringify([{ question: '随访评估题目', dimension: '综合', score: 20, warning: false }]) })
+    })
+    let out = rows
+    if (p.keyword) out = out.filter(r => (r.patientName || '').includes(String(p.keyword)))
+    if (p.doctorId) out = out.filter(r => r.doctorId === Number(p.doctorId))
+    if (p.from) out = out.filter(r => r.actualDate >= p.from)
+    if (p.to) out = out.filter(r => r.actualDate <= p.to)
+    out.sort((a, c) => String(c.createdAt).localeCompare(String(a.createdAt)))
+    return ok(out)
   }
 
   // ===== 随访执行 =====
@@ -532,7 +653,25 @@ export function handleStaff(method, url, params, body) {
 
   // ===== 健康宣教 =====
   if (method === 'get' && url === '/api/edu/articles') {
-    return ok(p.status ? state.edu.filter(r => r.article.status === p.status) : state.edu)
+    const list = p.status ? state.edu.filter(r => r.article.status === p.status) : state.edu
+    return ok(list.map(r => ({ ...r, pushCount: (state.eduPushes._list || []).filter(x => x.articleId === r.article.id).length })))
+  }
+  if ((m = url.match(/^\/api\/edu\/articles\/(\d+)\/push$/)) && method === 'post') {
+    const row = state.edu.find(r => r.article.id === Number(m[1]))
+    if (!row) return fail('文章不存在', 404)
+    if (row.article.status !== 'PUBLISHED') return fail('仅已发布的文章可推送，请先发布')
+    const ids = Array.isArray(b.patientIds) && b.patientIds.length ? b.patientIds.map(Number) : state.patients.map(x => x.id)
+    let pushed = 0
+    for (const pid of ids) {
+      if ((state.eduPushes._list || []).some(x => x.articleId === row.article.id && x.patientId === pid)) continue
+      state.eduPushes._list.push({ id: Date.now() + pushed, articleId: row.article.id, patientId: pid, patientName: patientName(pid), pushedBy: (state.auth || {}).id || 1, pushedAt: nowIso() })
+      pushed++
+    }
+    addLog('EDU_PUSH', '宣教文章:' + row.article.title, '推送' + pushed + '人'); save()
+    return ok({ pushed, pushCount: state.eduPushes._list.filter(x => x.articleId === row.article.id).length })
+  }
+  if ((m = url.match(/^\/api\/edu\/articles\/(\d+)\/pushes$/)) && method === 'get') {
+    return ok((state.eduPushes._list || []).filter(x => x.articleId === Number(m[1])))
   }
   if (method === 'post' && url === '/api/edu/articles') {
     if (!b.title || !b.content) return fail('标题和正文必填')
@@ -625,7 +764,7 @@ export function handleStaff(method, url, params, body) {
   }
   if (method === 'post' && url === '/api/activities') {
     if (!b.title || !b.startTime || !b.location) return fail('标题、时间、地点必填')
-    const a = { id: ++state.seq.activity, title: b.title, startTime: b.startTime, location: b.location, quota: Number(b.quota) || 20, description: b.description || '', status: 'OPEN', listed: true, createdBy: (state.auth || {}).id || 1, createdAt: nowIso() }
+    const a = { id: ++state.seq.activity, title: b.title, startTime: b.startTime, location: b.location, quota: Number(b.quota) || 20, description: b.description || '', result: b.result || '', status: 'OPEN', listed: true, createdBy: (state.auth || {}).id || 1, createdAt: nowIso() }
     state.activities.unshift({ activity: a, signedCount: 0, remaining: a.quota })
     state.signups[a.id] = []
     addLog('CREATE_ACTIVITY', '活动:' + a.title); save()
@@ -634,7 +773,7 @@ export function handleStaff(method, url, params, body) {
   if ((m = url.match(/^\/api\/activities\/(\d+)$/)) && method === 'put') {
     const row = state.activities.find(r => r.activity.id === Number(m[1]))
     if (!row) return fail('活动不存在', 404)
-    Object.assign(row.activity, { title: b.title ?? row.activity.title, startTime: b.startTime ?? row.activity.startTime, location: b.location ?? row.activity.location, quota: Number(b.quota) || row.activity.quota, description: b.description ?? row.activity.description })
+    Object.assign(row.activity, { title: b.title ?? row.activity.title, startTime: b.startTime ?? row.activity.startTime, location: b.location ?? row.activity.location, quota: Number(b.quota) || row.activity.quota, description: b.description ?? row.activity.description, result: b.result !== undefined ? b.result : row.activity.result })
     addLog('UPDATE_ACTIVITY', '活动:' + row.activity.title); save()
     return ok(row.activity)
   }
@@ -673,15 +812,51 @@ export function handleStaff(method, url, params, body) {
     addLog('UPDATE_SURVEY_QUESTIONS', '满意度问卷题目'); save()
     return ok(state.surveyQuestions)
   }
-  if (method === 'get' && url === '/api/survey/patients') return ok(state.surveyPatients)
+  if (method === 'get' && url === '/api/survey/patients') {
+    return ok(state.surveyPatients.map(r => {
+      const done = state.fupTodo.filter(x => x.patientId === r.patientId && x.status === 'DONE').map(x => x.timepoint)
+      if (!done.includes('D180') && r.d180Done) done.push('D180')
+      return { ...r, doneTimepoints: [...new Set(done)], pushes: r.pushes || (r.push ? [r.push] : []) }
+    }))
+  }
+  if (method === 'get' && url === '/api/survey/stages') return ok({ stages: state.surveyStages || [], autoPush: !!state.surveyAutoPush })
+  if (method === 'put' && url === '/api/survey/stages') {
+    const list = Array.isArray(b.stages) ? b.stages : []
+    for (const row of list) {
+      const st = (state.surveyStages || []).find(s => s.code === row.code)
+      if (!st) return fail('问卷阶段不存在：' + row.code)
+      if (row.title !== undefined) st.title = row.title
+      if (row.enabled !== undefined) st.enabled = !!row.enabled
+    }
+    addLog('UPDATE_SURVEY_STAGES', '满意度问卷阶段'); save()
+    return ok(state.surveyStages)
+  }
+  if (method === 'post' && url === '/api/survey/auto-push') {
+    state.surveyAutoPush = !!b.enabled
+    addLog('UPDATE_SURVEY_AUTO_PUSH', '满意度问卷', '随访后自动推送=' + (state.surveyAutoPush ? '开启' : '关闭')); save()
+    return ok({ autoPush: state.surveyAutoPush })
+  }
   if (method === 'post' && url === '/api/survey/push') {
     const row = state.surveyPatients.find(r => r.patientId === Number(b.patientId))
     if (!row) return fail('患者不存在', 404)
-    if (!row.d180Done) return fail('患者尚未完成 D180 随访，暂不可推送满意度问卷')
-    if (row.push) return fail('该患者已推送过满意度问卷')
-    row.push = { id: ++state.seq.surveyPush, patientId: row.patientId, status: 'PENDING', reminded: false, pushedAt: nowIso(), remindedAt: null, submittedAt: null, answers: null }
-    addLog('PUSH_SURVEY', '满意度问卷:' + row.patientName); save()
-    return ok(row.push)
+    row.pushes = row.pushes || (row.push ? [row.push] : [])
+    const stage = b.stage || null
+    if (!stage) {
+      if (!row.d180Done) return fail('患者尚未完成 D180 随访，暂不可推送满意度问卷')
+      if (row.push) return fail('该患者已推送过满意度问卷')
+    } else {
+      const st = (state.surveyStages || []).find(s => s.code === stage)
+      if (!st) return fail('问卷阶段不存在：' + stage)
+      if (!st.enabled) return fail('该阶段问卷已关闭，不可推送')
+      const done = state.fupTodo.filter(x => x.patientId === row.patientId && x.status === 'DONE').map(x => x.timepoint)
+      if (!done.includes(stage)) return fail('未到推送时点：' + st.title + '（' + stage + '）随访尚未完成，不可推送该阶段问卷')
+      const same = row.pushes.filter(x => x.stage === stage)
+      if (same.length) return fail(same.some(x => x.status === 'SUBMITTED') ? '该患者已提交该阶段问卷' : '已向该患者推送该阶段问卷，无需重复推送')
+    }
+    const push = { id: ++state.seq.surveyPush, patientId: row.patientId, stage, status: 'PENDING', reminded: false, pushedAt: nowIso(), remindedAt: null, submittedAt: null, answers: null, autoPushed: !!b.auto }
+    row.pushes.push(push); row.push = push
+    addLog('PUSH_SURVEY', '满意度问卷:' + row.patientName + (stage ? '（' + stage + '）' : '')); save()
+    return ok(push)
   }
   if ((m = url.match(/^\/api\/survey\/push\/(\d+)\/remind$/)) && method === 'post') {
     const row = state.surveyPatients.find(r => r.push && r.push.id === Number(m[1]))
@@ -692,7 +867,10 @@ export function handleStaff(method, url, params, body) {
     addLog('REMIND_SURVEY', '满意度问卷:' + row.patientName); save()
     return ok(row.push)
   }
-  if (method === 'get' && url === '/api/survey/summary') return ok(state.surveySummary)
+  if (method === 'get' && url === '/api/survey/summary') {
+    const stageStats = (state.surveyStages || []).map(st => ({ code: st.code, title: st.title, submittedCount: 0, avgScore: null }))
+    return ok({ ...state.surveySummary, stageStats, stages: state.surveyStages || [], autoPush: !!state.surveyAutoPush })
+  }
 
   // ===== 患者管理 =====
   if (method === 'get' && url === '/api/patients') {

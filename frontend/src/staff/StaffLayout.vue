@@ -117,7 +117,6 @@ const adminGroupsRaw = [
   { title: '工作导航', items: [{ index: '/staff', label: '统计概览', perm: 'dashboard' }] },
   { title: '基础数据', items: [
     { index: '/staff/system?tab=hospitals', label: '医院管理', perm: 'org:manage' },
-    { index: '/staff/system?tab=depts', label: '科室管理', perm: 'org:manage' },
     { index: '/staff/system?tab=staff', label: '医护人员管理', perm: 'user:manage' }
   ] },
   { title: '系统管理', items: [
@@ -150,7 +149,7 @@ const activeMenu = computed(() => {
   if (route.path === '/staff/system') return '/staff/system?tab=' + (TABS.includes(route.query.tab) ? route.query.tab : 'users')
   return route.path
 })
-const TABS = ['users', 'staff', 'hospitals', 'depts', 'roles', 'dicts', 'logs']
+const TABS = ['users', 'staff', 'hospitals', 'roles', 'dicts', 'logs']
 
 // 窄屏判定：<768px 走移动端布局
 const MQ = '(max-width: 768px)'

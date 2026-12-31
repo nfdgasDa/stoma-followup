@@ -94,15 +94,18 @@
                 <el-tag v-if="row.locked" size="small" type="warning" style="margin-left:4px">锁定</el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="290">
+            <el-table-column label="操作" width="400">
               <template #default="{ row }">
+                <el-button link type="success" :disabled="row.status !== 'ACTIVE'" @click="openQr(row)">个人二维码</el-button>
                 <el-button link type="primary" @click="openUser(row)">编辑</el-button>
                 <el-button link type="warning" @click="resetPwd(row)">重置密码</el-button>
                 <el-button v-if="row.locked" link type="success" @click="unlockUser(row)">解锁</el-button>
                 <el-button link :type="row.status === 'ACTIVE' ? 'danger' : 'success'" @click="toggleStaff(row)">{{ row.status === 'ACTIVE' ? '停用' : '启用' }}</el-button>
+                <el-button link type="danger" @click="deleteStaff(row)">删除</el-button>
               </template>
             </el-table-column>
           </el-table>
+          <div class="muted mt12">个人二维码供患者扫码注册：患者扫码后填写基本信息与家属信息，即可自动建档、开通账号并与该医护建立一对一绑定；重新生成后旧二维码立即失效。</div>
         </el-tab-pane>
 
         <!-- 医院管理 -->
@@ -120,30 +123,6 @@
             <el-table-column prop="phone" label="联系电话" width="130" />
             <el-table-column label="操作" width="90">
               <template #default="{ row }"><el-button link type="primary" @click="openHospital(row)">编辑</el-button></template>
-            </el-table-column>
-          </el-table>
-        </el-tab-pane>
-
-        <!-- 科室管理 -->
-        <el-tab-pane label="科室管理" name="depts">
-          <div class="flex gap8 mb12">
-            <span class="muted">共 {{ depts.length }} 个科室</span>
-            <span class="grow" />
-            <el-button type="primary" size="small" @click="openDept()">新增科室</el-button>
-          </div>
-          <el-table :data="depts" size="small" v-loading="orgLoading">
-            <el-table-column prop="id" label="ID" width="60" />
-            <el-table-column label="所属医院" width="190"><template #default="{ row }">{{ hospitalName(row.hospitalId) }}</template></el-table-column>
-            <el-table-column prop="name" label="科室名称" width="150" />
-            <el-table-column prop="intro" label="科室简介" min-width="200" />
-            <el-table-column label="状态" width="80">
-              <template #default="{ row }"><el-tag size="small" :type="row.status === 'ACTIVE' ? 'success' : 'danger'">{{ row.status === 'ACTIVE' ? '启用' : '停用' }}</el-tag></template>
-            </el-table-column>
-            <el-table-column label="操作" width="130">
-              <template #default="{ row }">
-                <el-button link type="primary" @click="openDept(row)">编辑</el-button>
-                <el-button link :type="row.status === 'ACTIVE' ? 'warning' : 'success'" @click="toggleDept(row)">{{ row.status === 'ACTIVE' ? '停用' : '启用' }}</el-button>
-              </template>
             </el-table-column>
           </el-table>
         </el-tab-pane>
@@ -248,21 +227,20 @@
       </template>
     </el-dialog>
 
-    <!-- 科室 新增编辑 -->
-    <el-dialog v-model="dDlg" :title="dForm.id ? '编辑科室' : '新增科室'" width="500px">
-      <el-form label-width="80px" size="small">
-        <el-form-item label="所属医院" required>
-          <el-select v-model="dForm.hospitalId" style="width:100%"><el-option v-for="h in hospitals" :key="h.id" :label="h.name" :value="h.id" /></el-select>
-        </el-form-item>
-        <el-form-item label="科室名称" required><el-input v-model="dForm.name" /></el-form-item>
-        <el-form-item label="科室简介"><el-input v-model="dForm.intro" type="textarea" :rows="3" /></el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="dDlg = false">取消</el-button>
-        <el-button type="primary" @click="saveDept">保存</el-button>
-      </template>
+    <!-- 医护个人二维码 -->
+    <el-dialog v-model="qrDlg" title="医护个人二维码" width="400px">
+      <div v-if="qrStaff" class="qr-box">
+        <div class="qr-name">{{ qrStaff.realName }} <span class="muted">{{ qrStaff.title || roleLabel(qrStaff.role) }} · {{ qrStaff.deptName || '-' }}</span></div>
+        <img v-if="qrImg" :src="qrImg" class="qr-img" alt="医护个人二维码" />
+        <div class="muted qr-tip">患者用微信 / 手机相机扫码，填写基本信息与家属信息后即可完成注册并与该医护一对一绑定。</div>
+        <div class="qr-url mono">{{ qrStaff.qrContent }}</div>
+        <div class="qr-actions">
+          <el-button size="small" @click="qrDlg = false">关闭</el-button>
+          <el-button type="warning" size="small" @click="regenerateQr">重新生成</el-button>
+          <el-button type="primary" size="small" @click="downloadQr">下载二维码</el-button>
+        </div>
+      </div>
     </el-dialog>
-
   </div>
 </template>
 
@@ -270,10 +248,11 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { get, post, put, fmtDate } from '../api'
+import QRCode from 'qrcode'
+import { get, post, put, del, fmtDate } from '../api'
 
 const route = useRoute()
-const TABS = ['users', 'staff', 'hospitals', 'depts', 'roles', 'dicts', 'logs']
+const TABS = ['users', 'staff', 'hospitals', 'roles', 'dicts', 'logs']
 const tab = ref(TABS.includes(route.query.tab) ? route.query.tab : 'users')
 const loading = ref(false)
 const orgLoading = ref(false)
@@ -306,13 +285,15 @@ const staffFiltered = computed(() => staff.value.filter(u => {
   return hit && st
 }))
 
-// 医院/科室
+// 医院 / 科室（科室仅作为医护档案的所属科室来源，管理端不提供科室管理）
 const hospitals = ref([])
 const depts = ref([])
 const hDlg = ref(false)
 const hForm = reactive({ id: null, name: '', level: '', address: '', phone: '' })
-const dDlg = ref(false)
-const dForm = reactive({ id: null, hospitalId: null, name: '', intro: '' })
+// 医护二维码
+const qrDlg = ref(false)
+const qrStaff = ref(null)
+const qrImg = ref('')
 
 // 字典/日志
 const dicts = ref([])
@@ -406,28 +387,37 @@ async function saveHospital() {
     loadOrg()
   } catch (e) { ElMessage.error(e.message) }
 }
-function openDept(d) {
-  Object.assign(dForm, d ? { id: d.id, hospitalId: d.hospitalId, name: d.name, intro: d.intro } : { id: null, hospitalId: hospitals.value[0]?.id || null, name: '', intro: '' })
-  dDlg.value = true
+async function openQr(u) {
+  qrStaff.value = u
+  try { qrImg.value = await QRCode.toDataURL(u.qrContent, { width: 260, margin: 1 }) } catch (e) { qrImg.value = '' }
+  qrDlg.value = true
 }
-async function saveDept() {
-  if (!dForm.name) return ElMessage.warning('科室名称必填')
+async function regenerateQr() {
+  if (!qrStaff.value) return
   try {
-    if (dForm.id) await put(`/api/admin/departments/${dForm.id}`, dForm)
-    else await post('/api/admin/departments', { ...dForm, status: 'ACTIVE' })
-    ElMessage.success('已保存')
-    dDlg.value = false
-    loadOrg()
-  } catch (e) { ElMessage.error(e.message) }
+    await ElMessageBox.confirm(`重新生成 ${qrStaff.value.realName} 的个人二维码？旧二维码将立即失效。`, '提示', { type: 'warning' })
+    const d = await post(`/api/admin/users/${qrStaff.value.id}/regenerate-qr`)
+    qrStaff.value = d
+    try { qrImg.value = await QRCode.toDataURL(d.qrContent, { width: 260, margin: 1 }) } catch (e) { qrImg.value = '' }
+    ElMessage.success('已重新生成，旧二维码已失效')
+    loadStaff()
+  } catch (e) { if (e !== 'cancel' && e?.message) ElMessage.error(e.message) }
 }
-async function toggleDept(d) {
+function downloadQr() {
+  if (!qrImg.value || !qrStaff.value) return
+  const a = document.createElement('a')
+  a.href = qrImg.value
+  a.download = `医护二维码-${qrStaff.value.realName}.png`
+  a.click()
+}
+async function deleteStaff(u) {
   try {
-    await put(`/api/admin/departments/${d.id}`, { status: d.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE' })
-    ElMessage.success(d.status === 'ACTIVE' ? '已停用' : '已启用')
-    loadOrg()
-  } catch (e) { ElMessage.error(e.message) }
+    await ElMessageBox.confirm(`确定删除医护人员「${u.realName}」？删除后不可恢复。`, '提示', { type: 'warning' })
+    await del(`/api/admin/users/${u.id}`)
+    ElMessage.success('已删除')
+    loadStaff(); loadUsers()
+  } catch (e) { if (e !== 'cancel' && e?.message) ElMessage.error(e.message) }
 }
-
 async function loadDicts() {
   try { dicts.value = await get('/api/admin/dicts', { type: dictType.value || undefined }) } catch (e) { ElMessage.error(e.message) }
 }
@@ -449,7 +439,7 @@ async function loadLogs() {
 }
 function onTab(name) {
   if (name === 'staff') loadStaff()
-  if (name === 'hospitals' || name === 'depts') loadOrg()
+  if (name === 'hospitals') loadOrg()
   if (name === 'roles') loadRoles()
   if (name === 'dicts') loadDicts()
   if (name === 'logs') loadLogs()
@@ -465,6 +455,13 @@ onMounted(() => { loadOrg().then(() => switchTab(tab.value)) })
 </script>
 
 <style scoped>
+.qr-box { text-align: center; padding: 4px 6px 10px; }
+.qr-name { font-size: 16px; font-weight: 600; margin-bottom: 12px; }
+.qr-name .muted { font-weight: 400; margin-left: 6px; }
+.qr-img { width: 220px; height: 220px; border: 1px solid #ebeef5; border-radius: 8px; padding: 6px; background: #fff; }
+.qr-tip { margin: 10px auto 8px; max-width: 300px; line-height: 1.6; }
+.qr-url { font-size: 11px; color: #909399; word-break: break-all; background: #f5f7fa; border-radius: 4px; padding: 6px 8px; margin-bottom: 12px; }
+.qr-actions { display: flex; gap: 10px; justify-content: center; }
 .roles-wrap { display: grid; grid-template-columns: 240px 1fr; gap: 20px; }
 .roles-left { border-right: 1px solid #ebeef5; padding-right: 16px; }
 .role-card { border: 1px solid #e4e7ed; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; cursor: pointer; transition: .15s; }

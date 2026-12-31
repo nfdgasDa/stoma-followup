@@ -24,13 +24,16 @@ public class FollowupService {
     private final SurveyPushRepo surveyPushRepo;
     private final ObjectMapper mapper = new ObjectMapper();
     private final RuleService ruleService;
+    private final SurveyReportService surveyReportService;
     public FollowupService(FollowupPlanRepo planRepo, FollowupRecordRepo recordRepo, ScaleRepo scaleRepo, ScaleQuestionRepo questionRepo,
                            WarningRecordRepo warningRepo, PatientRepo patientRepo, PatientService patientService, LogService logService,
-                           TicketRepo ticketRepo, SurveyPushRepo surveyPushRepo, RuleService ruleService) {
+                           TicketRepo ticketRepo, SurveyPushRepo surveyPushRepo, RuleService ruleService, SurveyReportService surveyReportService) {
+        this.surveyReportService = surveyReportService;
         this.planRepo = planRepo; this.recordRepo = recordRepo; this.scaleRepo = scaleRepo; this.questionRepo = questionRepo;
         this.warningRepo = warningRepo; this.patientRepo = patientRepo; this.patientService = patientService; this.logService = logService;
         this.ticketRepo = ticketRepo; this.surveyPushRepo = surveyPushRepo; this.ruleService = ruleService;
     }
+    private Long patientIdOf(FollowupPlan pl) { return pl.getPatientId(); }
     public FollowupPlan plan(Long planId) { return planRepo.findById(planId).orElseThrow(() -> new BizException("随访计划不存在")); }
     private Long scaleIdOf(FollowupPlan pl) {
         if (pl.getScaleId() != null) return pl.getScaleId();
@@ -126,6 +129,8 @@ public class FollowupService {
             pl.setStatus("DONE"); planRepo.save(pl);
         }
         logService.log("FOLLOWUP", "患者:" + p.getName() + " 时点:" + pl.getTimepoint(), "提交随访记录, 得分" + total + "/" + max);
+        // 开启“随访后自动推送满意度问卷”时，按随访时点对应阶段自动推送（已推送/已提交则跳过）
+        surveyReportService.autoPushAfterFollowup(patientIdOf(pl), pl.getTimepoint());
         return saved;
     }
     public FollowupPlan remind(Long planId) {

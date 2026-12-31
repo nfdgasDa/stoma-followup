@@ -10,6 +10,7 @@ import com.stoma.service.PermissionService;
 import com.stoma.service.RuleService;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -41,6 +42,8 @@ public class AdminController {
     private final BindingRepo bindingRepo;
     private final SurveyPushRepo surveyPushRepo;
     private final ObjectMapper mapper = new ObjectMapper();
+    @Value("${app.base-url:http://localhost:8080}")
+    private String baseUrl;
     public AdminController(SysUserRepo userRepo, HospitalRepo hospitalRepo, DepartmentRepo deptRepo, DictItemRepo dictRepo,
                            OperationLogRepo logRepo, LogService logService, PatientRepo patientRepo,
                            SurgeryInfoRepo surgeryRepo, FollowupPlanRepo planRepo, PasswordEncoder encoder,
@@ -133,7 +136,43 @@ public class AdminController {
         requireHead();
         return ApiResult.ok(userRepo.findAll().stream()
                 .filter(u -> !"PATIENT".equals(u.getRole()))
-                .map(this::userView).toList());
+                .map(this::staffView).toList());
+    }
+    /** 医护个人二维码：患者扫码后填写基本信息与家属信息，自动建档并与该医护一对一绑定 */
+    private Map<String, Object> staffView(SysUser u) {
+        if (u.getQrToken() == null || u.getQrToken().isBlank()) {
+            u.setQrToken(newQrToken()); userRepo.save(u);
+        }
+        Map<String, Object> m = userView(u);
+        m.put("qrToken", u.getQrToken());
+        m.put("qrContent", base() + "/patient/register?staffId=" + u.getId() + "&t=" + u.getQrToken());
+        return m;
+    }
+    private String base() { return baseUrl == null ? "http://localhost:8080" : baseUrl.replaceAll("/+$", ""); }
+    private String newQrToken() { return UUID.randomUUID().toString().replace("-", "").substring(0, 12); }
+    @PostMapping("/users/{id}/regenerate-qr")
+    public ApiResult<Map<String, Object>> regenerateQr(@PathVariable Long id) {
+        requireHead();
+        SysUser u = userRepo.findById(id).orElseThrow(() -> new BizException("用户不存在"));
+        if ("PATIENT".equals(u.getRole())) throw new BizException("患者账号没有个人二维码");
+        u.setQrToken(newQrToken());
+        userRepo.save(u);
+        logService.log("REGEN_QR", "医护:" + u.getUsername(), "重新生成个人二维码，旧二维码立即失效");
+        return ApiResult.ok(staffView(u));
+    }
+    @DeleteMapping("/users/{id}")
+    public ApiResult<Void> deleteUser(@PathVariable Long id) {
+        requireHead();
+        SysUser u = userRepo.findById(id).orElseThrow(() -> new BizException("用户不存在"));
+        if (u.getId().equals(AuthContext.require().getId())) throw new BizException("不能删除当前登录账号");
+        if ("HEAD".equals(u.getRole())) throw new BizException("科室负责人账号不可删除");
+        if (!"PATIENT".equals(u.getRole())) {
+            long patients = patientRepo.findAll().stream().filter(p -> id.equals(p.getDoctorId())).count();
+            if (patients > 0) throw new BizException("该医护人员名下仍有在管患者（" + patients + " 人），不可删除，可改为停用");
+        }
+        userRepo.delete(u);
+        logService.log("DELETE_USER", "用户:" + u.getUsername(), "成功");
+        return ApiResult.ok();
     }
     // ---- 用户/医护 ----
     @GetMapping("/users")

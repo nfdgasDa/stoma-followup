@@ -71,6 +71,7 @@ public class ActivityController {
         if (in.getStartTime() != null) a.setStartTime(in.getStartTime());
         if (in.getLocation() != null) a.setLocation(in.getLocation());
         if (in.getDescription() != null) a.setDescription(in.getDescription());
+        if (in.getResult() != null) a.setResult(in.getResult());
         if (in.getQuota() != null) {
             long cnt = signupRepo.countByActivityId(id);
             if (in.getQuota() < cnt) throw new BizException("名额不能小于已报名人数(" + cnt + ")");

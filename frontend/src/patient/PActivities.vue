@@ -11,6 +11,10 @@
       <div class="row"><van-icon name="location-o" /> {{ it.activity.location }}</div>
       <div class="row"><van-icon name="friends-o" /> 剩余名额 {{ it.remaining }} / {{ it.activity.quota }}</div>
       <div class="desc">{{ it.activity.description }}</div>
+      <div v-if="it.activity.result" class="result">
+        <div class="result-title">活动成果展示</div>
+        <div class="result-body">{{ it.activity.result }}</div>
+      </div>
       <div class="foot">
         <template v-if="it.signed">
           <van-button size="small" round disabled>已报名</van-button>
@@ -78,6 +82,9 @@ onMounted(load)
 </script>
 <style scoped>
 .act-card { background: #fff; border-radius: 12px; margin: 12px; padding: 14px; }
+.result { margin-top: 10px; background: #f3faf6; border-radius: 8px; padding: 10px; }
+.result-title { font-size: 12px; font-weight: 600; color: #2f9e79; margin-bottom: 4px; }
+.result-body { font-size: 13px; color: #4a5a52; line-height: 1.7; white-space: pre-wrap; }
 .act-card .title { font-weight: 600; font-size: 15px; display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 .act-card .row { font-size: 13px; color: #606266; margin: 4px 0; display: flex; align-items: center; gap: 6px; }
 .act-card .desc { font-size: 13px; color: #909399; margin: 8px 0; line-height: 1.6; }

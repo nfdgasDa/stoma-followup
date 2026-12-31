@@ -261,7 +261,7 @@ const desktopState = await desk.evaluate(() => ({
   menuItems: document.querySelectorAll('.aside .el-menu-item').length,
   sw: document.documentElement.scrollWidth, iw: window.innerWidth
 }))
-check('桌面端保留固定侧边栏与全部菜单项', desktopState.aside && !desktopState.burger && desktopState.menuItems === 13, JSON.stringify(desktopState))
+check('桌面端保留固定侧边栏与全部菜单项', desktopState.aside && !desktopState.burger && desktopState.menuItems === 12, JSON.stringify(desktopState))
 check('桌面端工作台无横向溢出', desktopState.sw <= desktopState.iw + 1, JSON.stringify(desktopState))
 await desk.close()
 

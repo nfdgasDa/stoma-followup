@@ -113,7 +113,7 @@ try {
   r = await call('DELETE', `/api/scales/${tmpScaleId}`, { token: docToken })
   check('非科室负责人不可删除量表（403）', r.status === 403, JSON.stringify(r.json))
   r = await call('DELETE', `/api/scales/${tmpScaleId}`, { token: adminToken })
-  check('未产生记录的量表删除降级为停用', r.json?.code === 0 && r.json?.data?.enabled === false, JSON.stringify(r.json))
+  check('未被引用的量表可直接删除', r.json?.code === 0 && Number(sql(`select count(*) from fu_scale where id=${tmpScaleId}`).trim()) === 0, JSON.stringify(r.json))
 
   // ===== 工作台与统计 =====
   r = await call('GET', '/api/dashboard/summary', { token: docToken })

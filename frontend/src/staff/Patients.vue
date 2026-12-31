@@ -3,7 +3,7 @@
     <div class="page-title">患者档案 <span class="muted" style="font-weight:400">（基本信息 + 家属信息）</span></div>
     <div class="card">
       <div class="flex gap8 mb12">
-        <el-input v-model="keyword" placeholder="姓名 / 住院号" clearable style="width:220px" @keyup.enter="load" />
+        <el-input v-model="keyword" placeholder="姓名 / 手机号 / 住院号" clearable style="width:240px" @keyup.enter="load" />
         <el-button type="primary" @click="load">查询</el-button>
         <span class="grow" />
         <el-button type="primary" plain @click="createVisible = true">新建患者档案</el-button>

@@ -15,4 +15,6 @@ public class Scale {
     private String description;
     private Integer maxScore;
     private Boolean enabled;
+    private String disease; // 病种
+    private Long deptId; // 适用科室
 }

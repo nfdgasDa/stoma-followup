@@ -7,6 +7,7 @@ import com.stoma.entity.*;
 import com.stoma.repo.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import jakarta.annotation.PostConstruct;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -22,16 +23,65 @@ public class SurveyReportService {
     private final WarningRecordRepo warningRepo;
     private final SurgeryInfoRepo surgeryRepo;
     private final LogService logService;
+    private final SurveyStageRepo stageRepo;
+    private final SysConfigRepo configRepo;
     private final ObjectMapper mapper = new ObjectMapper();
     public static final String DISCLAIMER = "本报告仅汇总您的随访记录与自评数据，用于健康管理与护理参考，不构成医学诊断或治疗意见；如有不适请及时就医或联系您的医护人员。";
     private static final List<String> TP_ORDER = List.of("D0", "D7", "D30", "D90", "D180");
 
     public SurveyReportService(SurveyQuestionRepo qRepo, SurveyOptionRepo oRepo, SurveyPushRepo pushRepo, PatientRepo patientRepo,
                                FollowupPlanRepo planRepo, FollowupRecordRepo recordRepo, WarningRecordRepo warningRepo,
-                               SurgeryInfoRepo surgeryRepo, LogService logService) {
+                               SurgeryInfoRepo surgeryRepo, LogService logService, SurveyStageRepo stageRepo, SysConfigRepo configRepo) {
         this.qRepo = qRepo; this.oRepo = oRepo; this.pushRepo = pushRepo; this.patientRepo = patientRepo;
         this.planRepo = planRepo; this.recordRepo = recordRepo; this.warningRepo = warningRepo;
-        this.surgeryRepo = surgeryRepo; this.logService = logService;
+        this.surgeryRepo = surgeryRepo; this.logService = logService; this.stageRepo = stageRepo; this.configRepo = configRepo;
+    }
+    /** 默认问卷阶段：与随访时点一致（D0/D7/D30/D90/D180），均可单独开关 */
+    @PostConstruct
+    public void initStages() {
+        if (stageRepo.count() > 0) return;
+        String[][] defs = {{"D0", "出院前阶段"}, {"D7", "出院后 1 周"}, {"D30", "出院后 1 个月"}, {"D90", "出院后 3 个月"}, {"D180", "出院后 6 个月（末期总评）"}};
+        int sort = 1;
+        for (String[] d : defs) {
+            SurveyStage st = new SurveyStage();
+            st.setCode(d[0]); st.setTitle(d[1]); st.setSort(sort++); st.setEnabled(true);
+            stageRepo.save(st);
+        }
+    }
+    public List<SurveyStage> stages() { return stageRepo.findAllByOrderBySortAsc(); }
+    @Transactional
+    public List<SurveyStage> saveStages(List<Map<String, Object>> list) {
+        if (list == null || list.isEmpty()) throw new BizException("问卷阶段不能为空");
+        for (Map<String, Object> row : list) {
+            String code = row.get("code") == null ? "" : String.valueOf(row.get("code"));
+            SurveyStage st = stageRepo.findByCode(code).orElseThrow(() -> new BizException("问卷阶段不存在：" + code));
+            if (row.get("title") != null) {
+                String title = String.valueOf(row.get("title")).trim();
+                if (title.isBlank()) throw new BizException("阶段名称不能为空");
+                st.setTitle(title);
+            }
+            if (row.get("enabled") != null) st.setEnabled(Boolean.parseBoolean(String.valueOf(row.get("enabled"))));
+            stageRepo.save(st);
+        }
+        logService.log("UPDATE", "满意度问卷阶段", "保存阶段配置");
+        return stageRepo.findAllByOrderBySortAsc();
+    }
+    public boolean autoPushEnabled() {
+        return configRepo.findByCfgKey("survey.autoPush").map(c -> "1".equals(c.getCfgValue()) || "true".equalsIgnoreCase(c.getCfgValue())).orElse(false);
+    }
+    public void setAutoPush(boolean on) {
+        SysConfig c = configRepo.findByCfgKey("survey.autoPush").orElseGet(() -> { SysConfig n = new SysConfig(); n.setCfgKey("survey.autoPush"); n.setRemark("随访提交后自动推送对应阶段的满意度问卷"); return n; });
+        c.setCfgValue(on ? "1" : "0");
+        configRepo.save(c);
+    }
+    public boolean hasAutoPushFlag() { return autoPushEnabled(); }
+    private SurveyPush latestPush(Long patientId) {
+        List<SurveyPush> list = pushRepo.findByPatientIdOrderByIdDesc(patientId);
+        return list.isEmpty() ? null : list.get(0);
+    }
+    private SurveyPush activePush(Long patientId) {
+        List<SurveyPush> list = pushRepo.findByPatientIdOrderByIdDesc(patientId);
+        return list.stream().filter(x -> "PUSHED".equals(x.getStatus())).findFirst().orElse(list.isEmpty() ? null : list.get(0));
     }
     // ---------- 问卷管理 ----------
     public List<Map<String, Object>> questions(boolean enabledOnly) {
@@ -47,13 +97,14 @@ public class SurveyReportService {
     }
     @Transactional
     public void saveQuestions(List<Map<String, Object>> list) {
-        if (list == null || list.size() != 6) throw new BizException("满意度问卷须为 5 道单选题 + 1 条建议");
-        int single = 0, text = 0;
+        if (list == null || list.isEmpty()) throw new BizException("问卷至少需要 1 道题目");
+        int single = 0;
         for (Map<String, Object> q : list) {
             String type = q.get("type") == null ? "SINGLE" : String.valueOf(q.get("type"));
-            if ("SINGLE".equals(type)) single++; else text++;
+            if (!"SINGLE".equals(type) && !"TEXT".equals(type)) throw new BizException("题型仅支持单选题或建议题");
+            if ("SINGLE".equals(type)) single++;
         }
-        if (single != 5 || text != 1) throw new BizException("满意度问卷须为 5 道单选题 + 1 条建议");
+        if (single < 1) throw new BizException("问卷至少需要 1 道单选题");
         for (SurveyQuestion old : qRepo.findAll()) oRepo.deleteByQuestionId(old.getId());
         qRepo.deleteAll();
         int seq = 1;
@@ -80,20 +131,44 @@ public class SurveyReportService {
         logService.log("UPDATE", "满意度问卷", "保存题目");
     }
     // ---------- 推送与回收 ----------
-    public SurveyPush push(Long patientId) {
+    public SurveyPush push(Long patientId) { return push(patientId, null, false); }
+    public SurveyPush push(Long patientId, String stage) { return push(patientId, stage, false); }
+    public SurveyPush push(Long patientId, String stage, boolean auto) {
         Patient p = patientRepo.findById(patientId).orElseThrow(() -> new BizException("患者不存在"));
         List<FollowupPlan> plans = planRepo.findByPatientIdOrderByPlanDateAsc(patientId);
-        boolean d180Done = plans.stream().anyMatch(pl -> "D180".equals(pl.getTimepoint()) && "DONE".equals(pl.getStatus()));
-        if (!d180Done) throw new BizException("未到推送时点：第 6 个月（D180）随访尚未完成，不可推送满意度问卷");
-        SurveyPush exist = pushRepo.findByPatientId(patientId).orElse(null);
-        if (exist != null) {
-            if ("SUBMITTED".equals(exist.getStatus())) throw new BizException("该患者已提交问卷");
-            throw new BizException("已向该患者推送问卷，无需重复推送");
-        }
+        String stCode = stage == null || stage.isBlank() ? null : stage.trim();
         SurveyPush push = new SurveyPush();
+        if (stCode == null) {
+            boolean d180Done = plans.stream().anyMatch(pl -> "D180".equals(pl.getTimepoint()) && "DONE".equals(pl.getStatus()));
+            if (!d180Done) throw new BizException("未到推送时点：第 6 个月（D180）随访尚未完成，不可推送满意度问卷");
+            SurveyPush exist = latestPush(patientId);
+            if (exist != null) {
+                if ("SUBMITTED".equals(exist.getStatus())) throw new BizException("该患者已提交问卷");
+                throw new BizException("已向该患者推送问卷，无需重复推送");
+            }
+        } else {
+            SurveyStage st = stageRepo.findByCode(stCode).orElseThrow(() -> new BizException("问卷阶段不存在：" + stCode));
+            if (!Boolean.TRUE.equals(st.getEnabled())) throw new BizException("该阶段问卷已关闭，不可推送");
+            boolean tpDone = plans.stream().anyMatch(pl -> stCode.equals(pl.getTimepoint()) && "DONE".equals(pl.getStatus()));
+            if (!tpDone) throw new BizException("未到推送时点：" + st.getTitle() + "（" + stCode + "）随访尚未完成，不可推送该阶段问卷");
+            List<SurveyPush> same = pushRepo.findByPatientIdOrderByIdDesc(patientId).stream().filter(x -> stCode.equals(x.getStage())).toList();
+            if (!same.isEmpty()) {
+                if (same.stream().anyMatch(x -> "SUBMITTED".equals(x.getStatus()))) throw new BizException("该患者已提交该阶段问卷");
+                throw new BizException("已向该患者推送该阶段问卷，无需重复推送");
+            }
+            push.setStage(stCode);
+        }
         push.setPatientId(patientId); push.setStatus("PUSHED"); push.setReminded(false); push.setPushedAt(LocalDateTime.now());
-        logService.log("SURVEY_PUSH", "患者:" + p.getName(), "推送满意度问卷");
+        push.setAutoPushed(auto);
+        logService.log(auto ? "SURVEY_AUTO_PUSH" : "SURVEY_PUSH", "患者:" + p.getName(), auto ? "随访完成后自动推送满意度问卷" + (stCode == null ? "" : "（" + stCode + "）") : "推送满意度问卷" + (stCode == null ? "" : "（" + stCode + "）"));
         return pushRepo.save(push);
+    }
+    /** 随访提交后，若开启自动推送且该时点阶段问卷开启，则自动推送（已推送/已提交则跳过） */
+    public void autoPushAfterFollowup(Long patientId, String timepoint) {
+        if (!autoPushEnabled() || timepoint == null) return;
+        SurveyStage st = stageRepo.findByCode(timepoint).orElse(null);
+        if (st == null || !Boolean.TRUE.equals(st.getEnabled())) return;
+        try { push(patientId, timepoint, true); } catch (BizException ignored) { /* 已推送或已提交则跳过 */ }
     }
     public SurveyPush remind(Long pushId) {
         SurveyPush push = pushRepo.findById(pushId).orElseThrow(() -> new BizException("推送记录不存在"));
@@ -182,7 +257,29 @@ public class SurveyReportService {
         out.put("from", from == null ? null : from.toLocalDate()); out.put("to", to == null ? null : to.toLocalDate());
         out.put("questions", perQuestion);
         out.put("suggestions", suggestions);
+        // 按阶段统计回收数与均分
+        List<Map<String, Object>> stageStats = new ArrayList<>();
+        List<SurveyStage> stages = stageRepo.findAllByOrderBySortAsc();
+        for (SurveyStage st : stages) {
+            List<SurveyPush> ps = submitted.stream().filter(p -> st.getCode().equals(p.getStage())).toList();
+            stageStats.add(stageStat(st.getCode(), st.getTitle(), ps));
+        }
+        List<SurveyPush> unstaged = submitted.stream().filter(p -> p.getStage() == null || p.getStage().isBlank()).toList();
+        if (!unstaged.isEmpty()) stageStats.add(stageStat(null, "末期总评（未分阶段）", unstaged));
+        out.put("stageStats", stageStats);
+        out.put("stages", stages);
+        out.put("autoPush", autoPushEnabled());
         return out;
+    }
+    private Map<String, Object> stageStat(String code, String title, List<SurveyPush> ps) {
+        double sum = 0; int cnt = 0;
+        for (SurveyPush p : ps) for (Map<String, Object> a : parse(p.getAnswers())) {
+            if (a.get("score") != null) { sum += Double.parseDouble(String.valueOf(a.get("score"))); cnt++; }
+        }
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("code", code); m.put("title", title); m.put("submittedCount", ps.size());
+        m.put("avgScore", cnt == 0 ? null : Math.round(sum / cnt * 100) / 100.0);
+        return m;
     }
     private List<Map<String, Object>> parse(String json) {
         if (json == null || json.isBlank()) return List.of();
@@ -262,8 +359,8 @@ public class SurveyReportService {
         out.put("warning", warn);
         // 4. 满意度均分
         Map<String, Object> sat = new LinkedHashMap<>();
-        SurveyPush push = pushRepo.findByPatientId(patientId).orElse(null);
-        if (push == null || !"SUBMITTED".equals(push.getStatus())) {
+        SurveyPush push = pushRepo.findByPatientIdOrderByIdDesc(patientId).stream().filter(x -> "SUBMITTED".equals(x.getStatus())).findFirst().orElse(null);
+        if (push == null) {
             sat.put("insufficient", true); sat.put("note", "数据不足：尚未提交满意度问卷");
         } else {
             double sum = 0; int cnt = 0;

@@ -21,12 +21,15 @@ public class PatientService {
     private final SysUserRepo userRepo;
     private final LogService logService;
     private final com.stoma.repo.ScaleRepo scaleRepo;
+    private final PlanTemplateRepo templateRepo;
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
     public PatientService(PatientRepo patientRepo, BindCodeRepo bindCodeRepo, BindingRepo bindingRepo, SurgeryInfoRepo surgeryRepo,
-                          FollowupPlanRepo planRepo, SysUserRepo userRepo, LogService logService, com.stoma.repo.ScaleRepo scaleRepo) {
+                          FollowupPlanRepo planRepo, SysUserRepo userRepo, LogService logService, com.stoma.repo.ScaleRepo scaleRepo,
+                          PlanTemplateRepo templateRepo) {
         this.patientRepo = patientRepo; this.bindCodeRepo = bindCodeRepo; this.bindingRepo = bindingRepo;
         this.surgeryRepo = surgeryRepo; this.planRepo = planRepo; this.userRepo = userRepo; this.logService = logService; this.scaleRepo = scaleRepo;
+        this.templateRepo = templateRepo;
     }
     public void checkScope(Patient p) {
         SysUser u = AuthContext.require();
@@ -63,7 +66,7 @@ public class PatientService {
     public List<Patient> list(String keyword) {
         SysUser u = AuthContext.require();
         List<Patient> all = "HEAD".equals(u.getRole()) ? patientRepo.findAll() : patientRepo.findByDoctorId(u.getId());
-        return all.stream().filter(p -> isBlank(keyword) || (p.getName() != null && p.getName().contains(keyword)) || (p.getInpatientNo() != null && p.getInpatientNo().contains(keyword))).toList();
+        return all.stream().filter(p -> isBlank(keyword) || (p.getName() != null && p.getName().contains(keyword)) || (p.getPhone() != null && p.getPhone().contains(keyword)) || (p.getInpatientNo() != null && p.getInpatientNo().contains(keyword))).toList();
     }
     /** 修改患者档案（基本信息、住址、家属信息） */
     public Patient updateArchive(Long id, Map<String, Object> body) {
@@ -98,6 +101,7 @@ public class PatientService {
         try { staffId = Long.valueOf(str(body.get("staffId"))); } catch (Exception e) { throw new BizException("缺少或非法的医护编号"); }
         SysUser staff = userRepo.findById(staffId).orElseThrow(() -> new BizException("医护人员不存在"));
         if ("PATIENT".equals(staff.getRole()) || !"ACTIVE".equals(staff.getStatus())) throw new BizException("该医护人员账号不可用，请联系医院");
+        if (staff.getQrToken() == null || !staff.getQrToken().equals(str(body.get("t")))) throw new BizException("二维码已失效，请向医护人员索取最新二维码");
         String name = str(body.get("name")); String gender = str(body.get("gender"));
         String phone = str(body.get("phone")); String inpatientNo = str(body.get("inpatientNo"));
         String familyName = str(body.get("familyName")); String familyRelation = str(body.get("familyRelation"));
@@ -285,9 +289,27 @@ public class PatientService {
         if (s == null || s.getDischargeDate() == null) throw new BizException("请先补录出院日期");
         List<FollowupPlan> exist = planRepo.findByPatientIdOrderByPlanDateAsc(patientId);
         if (!exist.isEmpty()) throw new BizException("已生成随访计划，无需重复生成");
+        List<PlanTemplate> templates = templateRepo.findByEnabledTrueOrderByOffsetDaysAsc();
+        List<FollowupPlan> out = new ArrayList<>();
+        if (!templates.isEmpty()) {
+            for (PlanTemplate t : templates) {
+                FollowupPlan pl = new FollowupPlan();
+                pl.setPatientId(patientId); pl.setTimepoint(t.getTimepoint());
+                int off = t.getOffsetDays() == null ? 0 : t.getOffsetDays();
+                pl.setPlanDate(s.getDischargeDate().plusDays(off)); pl.setOriginalPlanDate(pl.getPlanDate());
+                pl.setStatus("PENDING");
+                pl.setMode(t.getMode() == null || t.getMode().isBlank() ? "PHONE" : t.getMode());
+                Long sid = t.getScaleId();
+                if (sid == null && t.getTimepoint() != null) sid = scaleRepo.findByCode("SCALE_" + t.getTimepoint()).map(Scale::getId).orElse(null);
+                pl.setScaleId(sid);
+                pl.setCreatedAt(LocalDateTime.now());
+                out.add(planRepo.save(pl));
+            }
+            logService.log("GEN_PLAN", "患者:" + p.getName(), "按随访计划模板生成" + out.size() + "条随访计划");
+            return out;
+        }
         int[] offsets = {0, 7, 30, 90, 180};
         String[] tps = {"D0", "D7", "D30", "D90", "D180"};
-        List<FollowupPlan> out = new ArrayList<>();
         for (int i = 0; i < tps.length; i++) {
             FollowupPlan pl = new FollowupPlan();
             pl.setPatientId(patientId); pl.setTimepoint(tps[i]);

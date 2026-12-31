@@ -17,6 +17,7 @@ public class Activity {
     @Column(columnDefinition = "TEXT") private String description;
     private String status; // OPEN / CLOSED / FINISHED
     private Boolean listed;
+    @Column(columnDefinition = "TEXT") private String result; // 成果展示内容
     private Long createdBy;
     private LocalDateTime createdAt;
 }

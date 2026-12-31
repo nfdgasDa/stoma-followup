@@ -19,6 +19,7 @@ public class SysUser {
     private String title;
     private Integer failCount;
     private java.time.LocalDateTime lockedUntil;
+    private String qrToken;
     public Long getId() { return id; } public void setId(Long id) { this.id = id; }
     public String getUsername() { return username; } public void setUsername(String username) { this.username = username; }
     public String getPassword() { return password; } public void setPassword(String password) { this.password = password; }
@@ -32,4 +33,5 @@ public class SysUser {
     public String getTitle() { return title; } public void setTitle(String title) { this.title = title; }
     public Integer getFailCount() { return failCount; } public void setFailCount(Integer failCount) { this.failCount = failCount; }
     public java.time.LocalDateTime getLockedUntil() { return lockedUntil; } public void setLockedUntil(java.time.LocalDateTime lockedUntil) { this.lockedUntil = lockedUntil; }
+    public String getQrToken() { return qrToken; } public void setQrToken(String qrToken) { this.qrToken = qrToken; }
 }

@@ -93,8 +93,8 @@ check('普通医护不可导出管理端报表（403）', r.status === 403, `sta
 r = await call('POST', '/api/scales', { token, body: { code: 'SCALE_T16', name: '验收临时量表', timepoint: 'D7', enabled: true } })
 const sid = r.json?.data?.id
 r = await call('DELETE', `/api/scales/${sid}`, { token })
-const kept = Number(sql(`select count(*) from fu_scale where id=${sid} and enabled=0`).trim())
-check('量表删除降级为停用并保留记录', r.json?.code === 0 && r.json?.data?.enabled === false && kept === 1, JSON.stringify(r.json))
+const kept = Number(sql(`select count(*) from fu_scale where id=${sid}`).trim())
+check('未被引用的量表删除为真删除', r.json?.code === 0 && r.json?.data === null && kept === 0, JSON.stringify(r.json))
 
 cleanup()
 done()

@@ -71,7 +71,7 @@ check('普通医护访问管理接口返回 403', r.status === 403, `status=${r.
 
 r = await call('GET', '/api/admin/staff', { token })
 const doctorRow = (r.json?.data || []).find(u => u.realName === '李护士')
-check('医护人员列表不再包含扫码注册二维码', !!doctorRow && doctorRow.qrContent === undefined, JSON.stringify(doctorRow))
+check('医护人员列表包含个人二维码（含令牌）', !!doctorRow && !!doctorRow.qrToken && String(doctorRow.qrContent || '').includes('/patient/register?staffId=' + doctorRow.id + '&t=' + doctorRow.qrToken), JSON.stringify(doctorRow))
 
 // ---- 患者建档（由医护/管理员在后台建档，不涉及患者扫码） ----
 r = await call('POST', '/api/patients', { token, body: { name: '管理端验收患者', gender: 'M', age: 55, phone: PHONE, inpatientNo: INPATIENT, address: '重庆市验收路1号', familyName: '验收家属', familyRelation: '子女', familyPhone: FAMILY_PHONE, doctorId: doctorRow?.id } })
