@@ -125,6 +125,33 @@ for (const p of STAFF_PAGES) {
   check(`移动端 ${p} 无整页横向溢出`, ok, JSON.stringify(info))
 }
 
+// 管理端角色与权限页在窄屏下无横向溢出
+await page.goto(`${BASE}/staff/system?tab=roles`, { waitUntil: 'networkidle2' })
+await sleep(1000)
+const rolesOv = await overflowInfo(page)
+check('移动端角色与权限页无整页横向溢出', rolesOv.sw <= rolesOv.iw + 1, JSON.stringify(rolesOv))
+await page.screenshot({ path: `${outDir}/m-role-matrix.png` })
+
+// 管理端统计概览：点击指标卡下钻弹窗不超出视口
+await page.goto(`${BASE}/staff`, { waitUntil: 'networkidle2' })
+await sleep(1400)
+const kpiCard = await page.$('.admin-kpi .stat.card')
+if (kpiCard) {
+  await kpiCard.click()
+  await sleep(1000)
+  const dd = await page.evaluate(() => {
+    const d = document.querySelector('.el-dialog')
+    if (!d) return null
+    const r = d.getBoundingClientRect()
+    return { width: Math.round(r.width), iw: window.innerWidth, sw: document.documentElement.scrollWidth }
+  })
+  check('移动端指标下钻弹窗宽度不超过视口', !!dd && dd.width <= dd.iw && dd.sw <= dd.iw + 1, JSON.stringify(dd))
+  await page.keyboard.press('Escape')
+  await sleep(400)
+} else {
+  check('移动端统计概览显示可点击的指标卡', false, '未找到指标卡')
+}
+
 // 患者管理：新建弹窗与详情抽屉宽度、表单项纵向排列
 await page.goto(`${BASE}/staff/patients`, { waitUntil: 'networkidle2' })
 await sleep(900)

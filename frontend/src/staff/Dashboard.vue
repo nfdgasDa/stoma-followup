@@ -9,7 +9,7 @@
         </div>
       </div>
       <div class="card mt12">
-        <div class="flex mb12" style="gap:8px">
+        <div class="flex mb12 admin-head" style="gap:8px">
           <div class="grow" style="font-weight:600">各时点随访完成率（达标线 85%）</div>
           <el-button size="small" @click="exportCsv('followups')">导出本月随访明细</el-button>
           <el-button size="small" @click="exportCsv('patients')">导出在管患者</el-button>
@@ -238,6 +238,8 @@ onMounted(() => { if (isHead) loadOverview(); else { load(); loadStats() } })
 .bar-sub { font-size: 12px; color: #909399; }
 .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 900px) { .admin-kpi { grid-template-columns: repeat(2, 1fr); } .two-col { grid-template-columns: 1fr; } .bars { gap: 8px; } }
+@media (max-width: 768px) { .admin-head .grow { flex: 1 1 100%; } .admin-head .el-button { flex: 1; margin-left: 0; } }
+@media (max-width: 768px) { .admin-head .grow { flex: 1 1 100%; } .admin-head .el-button { flex: 1; margin-left: 0; } }
 .admin-kpi { grid-template-columns: repeat(6, 1fr); }
 .stat.card.clickable { cursor: pointer; transition: .15s; }
 .stat.card.clickable:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(64,158,255,.16); }

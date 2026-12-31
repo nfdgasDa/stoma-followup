@@ -51,7 +51,7 @@ cd frontend && npm install && npm run dev
 | 患者 | 13800003333 | 123456 | 王五（已绑定，D7 为网络随访，可演示自填） |
 
 > 新患者流程：医护端「患者管理」建档 → 患者在患者端 `/patient/bind-code` 输入手机号＋住院号生成绑定码（二维码＋6 位数字码，24 小时有效）→ 医生/护士用手机扫码打开 `/staff/bind?code=XXXXXX`（或在「扫码绑定」页点“扫一扫患者二维码”直接调用摄像头识别，或手动输入 6 位码）→ 预览患者信息并确认绑定。绑定后患者与扫码医生一对一绑定，手机号即登录账号、初始密码 123456。
-> 手机扫码需将 `APP_BASE_URL` 设为局域网/公网可访问地址（默认 `http://localhost:8080`），例如 `APP_BASE_URL=http://192.168.1.10:8080`。医护端已做移动端适配（窄屏 <768px 侧边栏收为抽屉菜单、弹窗/抽屉/表单自适应）；页面内“扫一扫”调用摄像头需 HTTPS 或 localhost，HTTP 局域网环境下会提示改用系统相机扫码或手动输入 6 位码。
+> 手机扫码需将 `APP_BASE_URL` 设为局域网/公网可访问地址（默认 `http://localhost:8080`），例如 `APP_BASE_URL=http://192.168.1.10:8080`。管理端与医护端已做移动端适配（窄屏 <768px 侧边栏收为抽屉菜单、弹窗/抽屉/表单/表格自适应、指标卡下钻弹窗与权限矩阵单列排布、统计概览工具栏换行）；页面内“扫一扫”调用摄像头需 HTTPS 或 localhost，HTTP 局域网环境下会提示改用系统相机扫码或手动输入 6 位码。
 > 患者端已做 App 化升级（PWA）：支持“添加到主屏幕”独立窗口打开、离线外壳缓存与断网提示、全面屏安全区、首页/随访/宣教/我的下拉刷新；Service Worker 仅在 HTTPS 或 localhost 下注册，局域网 HTTP 下自动跳过不影响使用。
 
 ## 模块与接口概览
@@ -139,7 +139,7 @@ openspec validate --specs --strict      # 验证 12 个基线 spec
 
 前端已用 Capacitor 8 封装为 Android 应用（`frontend/android`），把网页资源打进 APK，接口指向后端服务器地址，安装后直接运行，医护端 / 患者端共用同一个 App（登录页可切换）。
 
-- 构建产物：`output/造口随访-v1.0.apk`（release 签名，约 4MB，minSdk 24 / targetSdk 36）
+- 构建产物：`output/造口随访-v1.1.apk`（release 签名，约 4MB，minSdk 24 / targetSdk 36；v1.1 含最新管理端/患者端与管理端移动端适配，默认服务器 `http://10.159.83.72:8080`）
 - 默认后端地址：`http://10.159.44.74:8080`（构建时写入 `src/api.js` 的 `DEFAULT_SERVER`，可用 `VITE_DEFAULT_SERVER` 覆盖）；IP 变化时在 App 登录页点“服务器设置”修改即可，无需重新打包
 - App 内自动切换为 hash 路由、跳过 PWA Service Worker，接口走跨域请求（后端 CORS 已允许 `https://localhost`）
 - 后端需以局域网地址启动，患者绑定码二维码才会指向手机可访问的地址：`APP_BASE_URL=http://<本机IP>:8080 java -jar target/stoma-followup-backend-1.0.0.jar`
