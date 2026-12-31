@@ -8,7 +8,7 @@
       </div>
     </div>
 
-    <div class="card mt12">
+    <div v-if="!isHead" class="card mt12">
       <div class="flex mb12">
         <div class="grow" style="font-weight:600">今日待随访</div>
         <el-button size="small" @click="load">刷新</el-button>
@@ -52,6 +52,7 @@ import { useRouter } from 'vue-router'
 import { get } from '../api'
 
 const router = useRouter()
+const isHead = JSON.parse(localStorage.getItem('user_staff') || '{}').role === 'HEAD'
 const loading = ref(false)
 const summary = reactive({ TODAY: 0, TOMORROW: 0, OVERDUE: 0, RISK: 0, DONE: 0, pendingTickets: 0, list: [] })
 const stats = ref(null)
@@ -66,7 +67,7 @@ const cards = reactive([
   { key: 'pendingTickets', label: '待回复工单', value: 0, color: '#e6a23c', to: '/staff/tickets' }
 ])
 
-function go(c) { router.push(c.to) }
+function go(c) { if (!isHead) router.push(c.to) }
 function groupLabel(g) { return { TODAY: '今日', TOMORROW: '明日', OVERDUE: '逾期', RISK: '风险', UPCOMING: '未到期', DONE: '已完成' }[g] || g }
 function tagType(g) { return { TODAY: 'primary', TOMORROW: '', OVERDUE: 'warning', RISK: 'danger', DONE: 'success' }[g] || 'info' }
 

@@ -61,14 +61,12 @@
             </el-table-column>
             <el-table-column label="操作" width="290">
               <template #default="{ row }">
-                <el-button link type="success" :disabled="row.status !== 'ACTIVE'" @click="openQr(row)">个人二维码</el-button>
                 <el-button link type="primary" @click="openUser(row)">编辑</el-button>
                 <el-button link type="warning" @click="resetPwd(row)">重置密码</el-button>
                 <el-button link :type="row.status === 'ACTIVE' ? 'danger' : 'success'" @click="toggleStaff(row)">{{ row.status === 'ACTIVE' ? '停用' : '启用' }}</el-button>
               </template>
             </el-table-column>
           </el-table>
-          <div class="muted mt12">个人二维码供患者扫码注册：患者扫码后填写基本信息与家属信息，即可自动建档、开通账号并与该医护建立一对一绑定。</div>
         </el-tab-pane>
 
         <!-- 医院管理 -->
@@ -213,29 +211,18 @@
       </template>
     </el-dialog>
 
-    <!-- 医护个人二维码 -->
-    <el-dialog v-model="qrDlg" title="医护个人二维码" width="400px">
-      <div v-if="qrStaff" class="qr-box">
-        <div class="qr-name">{{ qrStaff.realName }} <span class="muted">{{ qrStaff.title || roleLabel(qrStaff.role) }} · {{ qrStaff.deptName || '-' }}</span></div>
-        <img v-if="qrImg" :src="qrImg" class="qr-img" alt="医护个人二维码" />
-        <div class="muted qr-tip">患者用微信 / 手机相机扫码，填写基本信息与家属信息后即可完成注册并与该医护一对一绑定。</div>
-        <div class="qr-url mono">{{ qrStaff.qrContent }}</div>
-        <div class="qr-actions">
-          <el-button size="small" @click="qrDlg = false">关闭</el-button>
-          <el-button type="primary" size="small" @click="downloadQr">下载二维码</el-button>
-        </div>
-      </div>
-    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import QRCode from 'qrcode'
 import { get, post, put, del, fmtDate } from '../api'
 
-const tab = ref('users')
+const route = useRoute()
+const TABS = ['users', 'staff', 'hospitals', 'depts', 'dicts', 'logs']
+const tab = ref(TABS.includes(route.query.tab) ? route.query.tab : 'users')
 const loading = ref(false)
 const orgLoading = ref(false)
 const staffLoading = ref(false)
@@ -250,9 +237,6 @@ const uForm = reactive({ id: null, username: '', realName: '', role: 'DOCTOR', d
 const staff = ref([])
 const sKeyword = ref('')
 const sStatus = ref('')
-const qrDlg = ref(false)
-const qrStaff = ref(null)
-const qrImg = ref('')
 const staffFiltered = computed(() => staff.value.filter(u => {
   const kw = sKeyword.value.trim()
   const hit = !kw || (u.realName || '').includes(kw) || (u.username || '').includes(kw) || (u.staffNo || '').includes(kw)
@@ -317,19 +301,6 @@ async function toggleUser(u) {
 async function toggleStaff(u) {
   try { await post(`/api/admin/users/${u.id}/toggle`); ElMessage.success(u.status === 'ACTIVE' ? '已停用' : '已启用'); loadStaff(); loadUsers() } catch (e) { ElMessage.error(e.message) }
 }
-async function openQr(u) {
-  qrStaff.value = u
-  try { qrImg.value = await QRCode.toDataURL(u.qrContent, { width: 260, margin: 1 }) } catch (e) { qrImg.value = '' }
-  qrDlg.value = true
-}
-function downloadQr() {
-  if (!qrImg.value || !qrStaff.value) return
-  const a = document.createElement('a')
-  a.href = qrImg.value
-  a.download = `医护二维码-${qrStaff.value.realName}.png`
-  a.click()
-}
-
 async function loadOrg() {
   orgLoading.value = true
   try {
@@ -414,15 +385,14 @@ function onTab(name) {
   if (name === 'dicts') loadDicts()
   if (name === 'logs') loadLogs()
 }
-onMounted(() => { loadOrg().then(loadUsers) })
+function switchTab(name) {
+  if (!TABS.includes(name)) return
+  tab.value = name
+  if (name === 'users') loadUsers(); else onTab(name)
+}
+watch(() => route.query.tab, (t) => { if (t && t !== tab.value) switchTab(t) })
+onMounted(() => { loadOrg().then(() => switchTab(tab.value)) })
 </script>
 
 <style scoped>
-.qr-box { text-align: center; padding: 4px 6px 10px; }
-.qr-name { font-size: 16px; font-weight: 600; margin-bottom: 12px; }
-.qr-name .muted { font-weight: 400; margin-left: 6px; }
-.qr-img { width: 220px; height: 220px; border: 1px solid #ebeef5; border-radius: 8px; padding: 6px; background: #fff; }
-.qr-tip { margin: 10px auto 8px; max-width: 300px; line-height: 1.6; }
-.qr-url { font-size: 11px; color: #909399; word-break: break-all; background: #f5f7fa; border-radius: 4px; padding: 6px 8px; margin-bottom: 12px; }
-.qr-actions { display: flex; gap: 10px; justify-content: center; }
 </style>

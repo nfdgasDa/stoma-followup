@@ -7,17 +7,22 @@
           <div class="logo">造</div>
           <div>
             <div class="name">造口随访管理</div>
-            <div class="sub">医护工作台</div>
+            <div class="sub">{{ isHead ? '管理工作台' : '医护工作台' }}</div>
           </div>
         </div>
-        <el-menu :default-active="$route.path" router class="menu" background-color="#1f2d3d" text-color="#c0c8d2" active-text-color="#ffffff">
-          <el-menu-item v-for="m in visibleMenus" :key="m.path" :index="m.path"><span>{{ m.label }}</span></el-menu-item>
+        <el-menu :default-active="activeMenu" router class="menu" background-color="#1f2d3d" text-color="#c0c8d2" active-text-color="#ffffff">
+          <template v-if="isHead">
+            <el-menu-item-group v-for="g in adminGroups" :key="g.title" :title="g.title">
+              <el-menu-item v-for="m in g.items" :key="m.index" :index="m.index"><span>{{ m.label }}</span></el-menu-item>
+            </el-menu-item-group>
+          </template>
+          <el-menu-item v-else v-for="m in visibleMenus" :key="m.path" :index="m.path"><span>{{ m.label }}</span></el-menu-item>
         </el-menu>
       </el-aside>
       <el-container class="inner">
         <el-header class="header">
           <div class="grow muted">{{ roleLabel }} · {{ user.realName }}</div>
-          <el-button size="small" type="primary" plain @click="router.push('/staff/bind')">扫码绑定</el-button>
+          <el-button v-if="!isHead" size="small" type="primary" plain @click="router.push('/staff/bind')">扫码绑定</el-button>
           <el-button size="small" @click="pwdVisible = true">修改密码</el-button>
           <el-button size="small" type="danger" plain @click="logout">退出</el-button>
         </el-header>
@@ -33,8 +38,8 @@
         <button class="hamburger" aria-label="打开菜单" @click="drawer = true">
           <span></span><span></span><span></span>
         </button>
-        <div class="m-title">造口随访工作台</div>
-        <el-button size="small" type="primary" @click="router.push('/staff/bind')">扫码</el-button>
+        <div class="m-title">{{ isHead ? '造口随访管理端' : '造口随访工作台' }}</div>
+        <el-button v-if="!isHead" size="small" type="primary" @click="router.push('/staff/bind')">扫码</el-button>
         <el-button size="small" plain @click="logout">退出</el-button>
       </header>
       <main class="main m-main">
@@ -49,8 +54,13 @@
               <div class="sub">{{ roleLabel }} · {{ user.realName }}</div>
             </div>
           </div>
-          <el-menu :default-active="$route.path" router class="menu" background-color="#1f2d3d" text-color="#c0c8d2" active-text-color="#ffffff" @select="drawer = false">
-            <el-menu-item v-for="m in visibleMenus" :key="m.path" :index="m.path"><span>{{ m.label }}</span></el-menu-item>
+          <el-menu :default-active="activeMenu" router class="menu" background-color="#1f2d3d" text-color="#c0c8d2" active-text-color="#ffffff" @select="drawer = false">
+            <template v-if="isHead">
+              <el-menu-item-group v-for="g in adminGroups" :key="g.title" :title="g.title">
+                <el-menu-item v-for="m in g.items" :key="m.index" :index="m.index"><span>{{ m.label }}</span></el-menu-item>
+              </el-menu-item-group>
+            </template>
+            <el-menu-item v-else v-for="m in visibleMenus" :key="m.path" :index="m.path"><span>{{ m.label }}</span></el-menu-item>
           </el-menu>
           <div class="drawer-foot">
             <el-button class="drawer-btn" @click="drawer = false; pwdVisible = true">修改密码</el-button>
@@ -73,11 +83,12 @@
 </template>
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { post } from '../api'
 import { ElMessage } from 'element-plus'
 
 const router = useRouter()
+const route = useRoute()
 const user = JSON.parse(localStorage.getItem('user_staff') || '{}')
 const roleLabel = computed(() => user.role === 'HEAD' ? '科室负责人' : '医护')
 const isHead = user.role === 'HEAD'
@@ -96,7 +107,34 @@ const menus = [
   { path: '/staff/survey', label: '满意度与报告' },
   { path: '/staff/system', label: '系统管理', headOnly: true }
 ]
-const visibleMenus = computed(() => menus.filter(m => !m.headOnly || isHead))
+const visibleMenus = computed(() => menus.filter(m => !m.headOnly))
+
+// 管理端（科室负责人）：按设计文档五组侧栏组织，不提供患者个人业务入口与扫码绑定
+const adminGroups = [
+  { title: '工作导航', items: [{ index: '/staff', label: '统计概览' }] },
+  { title: '基础数据', items: [
+    { index: '/staff/system?tab=hospitals', label: '医院管理' },
+    { index: '/staff/system?tab=depts', label: '科室管理' },
+    { index: '/staff/system?tab=staff', label: '医护人员管理' }
+  ] },
+  { title: '系统管理', items: [
+    { index: '/staff/system?tab=users', label: '用户管理' },
+    { index: '/staff/system?tab=dicts', label: '数据字典' },
+    { index: '/staff/system?tab=logs', label: '操作日志' }
+  ] },
+  { title: '业务配置', items: [
+    { index: '/staff/scales', label: '量表与题目' },
+    { index: '/staff/edu', label: '健康宣教' },
+    { index: '/staff/ai', label: 'AI 知识库与配置' },
+    { index: '/staff/survey', label: '满意度问卷' },
+    { index: '/staff/activities', label: '公益活动' }
+  ] }
+]
+const activeMenu = computed(() => {
+  if (route.path === '/staff/system') return '/staff/system?tab=' + (TABS.includes(route.query.tab) ? route.query.tab : 'users')
+  return route.path
+})
+const TABS = ['users', 'staff', 'hospitals', 'depts', 'dicts', 'logs']
 
 // 窄屏判定：<768px 走移动端布局
 const MQ = '(max-width: 768px)'
@@ -146,6 +184,7 @@ async function logout() {
 .menu { border-right: none; }
 .menu .el-menu-item { height: 44px; line-height: 44px; }
 .menu .el-menu-item.is-active { background: #409eff !important; }
+.menu :deep(.el-menu-item-group__title) { color: #7d8da1; font-size: 11px; padding: 10px 0 4px 16px; }
 .header { display: flex; align-items: center; gap: 10px; background: #fff; border-bottom: 1px solid #ebeef5; height: 52px; }
 .main { padding: 0; overflow: auto; }
 

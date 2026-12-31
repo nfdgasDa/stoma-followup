@@ -6,7 +6,6 @@ import com.stoma.config.AuthContext;
 import com.stoma.entity.*;
 import com.stoma.repo.*;
 import com.stoma.service.LogService;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
@@ -26,8 +25,6 @@ public class AdminController {
     private final SurgeryInfoRepo surgeryRepo;
     private final FollowupPlanRepo planRepo;
     private final PasswordEncoder encoder;
-    @Value("${app.base-url:http://localhost:8080}")
-    private String baseUrl;
     public AdminController(SysUserRepo userRepo, HospitalRepo hospitalRepo, DepartmentRepo deptRepo, DictItemRepo dictRepo,
                            OperationLogRepo logRepo, LogService logService, PatientRepo patientRepo,
                            SurgeryInfoRepo surgeryRepo, FollowupPlanRepo planRepo, PasswordEncoder encoder) {
@@ -97,18 +94,13 @@ public class AdminController {
         logService.log("DELETE", "科室:" + d.getName(), "成功");
         return ApiResult.ok();
     }
-    // ---- 医护人员（含个人二维码） ----
+    // ---- 医护人员 ----
     @GetMapping("/staff")
     public ApiResult<List<Map<String, Object>>> staff() {
         requireHead();
-        String base = baseUrl == null ? "http://localhost:8080" : baseUrl.replaceAll("/+$", "");
         return ApiResult.ok(userRepo.findAll().stream()
                 .filter(u -> !"PATIENT".equals(u.getRole()))
-                .map(u -> {
-                    Map<String, Object> m = userView(u);
-                    m.put("qrContent", base + "/patient/register?staffId=" + u.getId());
-                    return m;
-                }).toList());
+                .map(this::userView).toList());
     }
     // ---- 用户/医护 ----
     @GetMapping("/users")

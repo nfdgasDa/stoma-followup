@@ -92,9 +92,9 @@ const drawerOpen = await page.evaluate(() => {
 })
 check('点击汉堡按钮弹出抽屉菜单', !!drawerOpen && drawerOpen.visible && drawerOpen.width > 100 && drawerOpen.width <= 260, JSON.stringify(drawerOpen))
 await page.screenshot({ path: `${outDir}/m01-drawer.png` })
-const clicked = await clickByText(page, '.el-drawer .el-menu-item', '患者管理')
+const clicked = await clickByText(page, '.el-drawer .el-menu-item', '医院管理')
 await sleep(900)
-check('抽屉菜单可跳转到患者管理', clicked && page.url().endsWith('/staff/patients'), page.url())
+check('抽屉菜单可跳转到医院管理', clicked && page.url().includes('/staff/system?tab=hospitals'), page.url())
 await sleep(400)
 const drawerClosed = await page.evaluate(() => {
   const d = document.querySelector('.el-drawer')

@@ -23,7 +23,6 @@ const routes = [
   },
   { path: '/patient/login', component: () => import('./patient/PatientLogin.vue') },
   { path: '/patient/bind-code', component: () => import('./patient/PBindCode.vue') },
-  { path: '/patient/register', component: () => import('./patient/PRegister.vue') },
   {
     path: '/patient', component: () => import('./patient/PatientLayout.vue'),
     children: [
@@ -47,7 +46,7 @@ router.beforeEach((to) => {
   if (to.path.startsWith('/staff') && !to.path.endsWith('/login') && !localStorage.getItem('token_staff')) {
     return { path: '/staff/login', query: { redirect: to.fullPath } }
   }
-  if (to.path.startsWith('/patient') && !to.path.endsWith('/login') && to.path !== '/patient/bind-code' && to.path !== '/patient/register' && !localStorage.getItem('token_patient')) {
+  if (to.path.startsWith('/patient') && !to.path.endsWith('/login') && to.path !== '/patient/bind-code' && !localStorage.getItem('token_patient')) {
     return '/patient/login'
   }
   if (to.path.endsWith('/login')) {
