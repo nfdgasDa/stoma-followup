@@ -28,7 +28,7 @@
           </el-table>
           <div class="mt12" v-if="canManage">
             <el-button size="small" @click="openEdit(s.scale, s.questions)">编辑题目</el-button>
-            <el-button size="small" type="danger" plain @click="remove(s.scale)">删除量表</el-button>
+            <el-button size="small" type="danger" plain :disabled="!s.scale.enabled" @click="remove(s.scale)">{{ s.scale.enabled ? '停用量表' : '已停用' }}</el-button>
           </div>
         </el-collapse-item>
       </el-collapse>
@@ -139,9 +139,9 @@ async function saveQuestions() {
 }
 async function remove(scale) {
   try {
-    await ElMessageBox.confirm(`确定删除量表「${scale.name}」？`, '提示', { type: 'warning' })
+    await ElMessageBox.confirm(`确定停用量表「${scale.name}」？停用后保留历史随访记录，新随访不再使用该量表。`, '提示', { type: 'warning' })
     await del(`/api/scales/${scale.id}`)
-    ElMessage.success('已删除')
+    ElMessage.success('已停用，历史数据保留')
     load()
   } catch (e) { if (e !== 'cancel' && e?.message) ElMessage.error(e.message) }
 }

@@ -64,6 +64,14 @@ export const get = (url, params, s) => api.get(url, { params, scope: s })
 export const post = (url, data, s) => api.post(url, data || {}, { scope: s })
 export const put = (url, data, s) => api.put(url, data || {}, { scope: s })
 export const del = (url, _d, s) => api.delete(url, { scope: s })
+export async function download(url, params, filename, s) {
+  const blob = await api.get(url, { params, responseType: 'blob', scope: s })
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(blob)
+  link.download = filename || 'export.csv'
+  document.body.appendChild(link); link.click(); link.remove()
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
 
 export function fmtDate(v) {
   if (!v) return '-'

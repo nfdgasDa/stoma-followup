@@ -3,14 +3,16 @@
     <template v-if="isHead">
       <div class="page-title">统计概览 <span class="muted" style="font-weight:400">（全科随访运行情况）</span></div>
       <div class="stat-grid admin-kpi" v-loading="ovLoading">
-        <div class="stat card" v-for="c in adminCards" :key="c.label">
+        <div class="stat card clickable" v-for="c in adminCards" :key="c.label" :title="'点击查看' + c.label + '明细'" @click="openDetail(c.type)">
           <div class="num" :style="{ color: c.color }">{{ c.value }}</div>
           <div class="label">{{ c.label }}</div>
         </div>
       </div>
       <div class="card mt12">
-        <div class="flex mb12">
+        <div class="flex mb12" style="gap:8px">
           <div class="grow" style="font-weight:600">各时点随访完成率（达标线 85%）</div>
+          <el-button size="small" @click="exportCsv('followups')">导出本月随访明细</el-button>
+          <el-button size="small" @click="exportCsv('patients')">导出在管患者</el-button>
           <el-button size="small" @click="loadOverview">刷新</el-button>
         </div>
         <div class="bars" v-if="ov">
@@ -60,6 +62,15 @@
         </div>
         <div class="muted mt8">满意度均分仅在有效样本不少于 5 时展示；手机号默认脱敏，导出与查看完整号码写入操作日志。</div>
       </div>
+      <el-dialog v-model="detailDlg" :title="detail?.title || '明细'" width="860px" top="8vh">
+        <div class="flex mb8" style="gap:8px;align-items:center">
+          <span class="muted grow">共 {{ detail?.total || 0 }} 条；手机号默认脱敏，导出动作写入操作日志。</span>
+          <el-button size="small" type="primary" plain @click="exportCsv(detailType)">导出 CSV</el-button>
+        </div>
+        <el-table :data="detail?.rows || []" size="small" v-loading="detailLoading" max-height="440">
+          <el-table-column v-for="c in (detail?.columns || [])" :key="c.key" :prop="c.key" :label="c.label" min-width="100" show-overflow-tooltip />
+        </el-table>
+      </el-dialog>
     </template>
     <template v-else>
     <div class="page-title">工作台</div>
@@ -112,7 +123,8 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { get } from '../api'
+import { ElMessage } from 'element-plus'
+import { get, download } from '../api'
 
 const router = useRouter()
 const isHead = JSON.parse(localStorage.getItem('user_staff') || '{}').role === 'HEAD'
@@ -120,13 +132,35 @@ const loading = ref(false)
 const ovLoading = ref(false)
 const ov = ref(null)
 const adminCards = reactive([
-  { label: '在管患者', value: 0, color: '#409eff' },
-  { label: '本月新增', value: 0, color: '#7c5cff' },
-  { label: '绑定率', value: '0%', color: '#0f6e6e' },
-  { label: '待处理预警', value: 0, color: '#f56c6c' },
-  { label: '满意度均分', value: '—', color: '#e6a23c' },
-  { label: '本月随访量', value: 0, color: '#67c23a' }
+  { label: '在管患者', type: 'patients', value: 0, color: '#409eff' },
+  { label: '本月新增', type: 'new', value: 0, color: '#7c5cff' },
+  { label: '绑定率', type: 'bound', value: '0%', color: '#0f6e6e' },
+  { label: '待处理预警', type: 'warnings', value: 0, color: '#f56c6c' },
+  { label: '满意度均分', type: 'surveys', value: '—', color: '#e6a23c' },
+  { label: '本月随访量', type: 'followups', value: 0, color: '#67c23a' }
 ])
+const detailDlg = ref(false)
+const detailLoading = ref(false)
+const detail = ref(null)
+const detailType = ref('patients')
+async function openDetail(type) {
+  detailType.value = type
+  detail.value = null
+  detailDlg.value = true
+  detailLoading.value = true
+  try {
+    detail.value = await get('/api/admin/overview/detail', { type })
+  } catch (e) { ElMessage.error(e.message) } finally { detailLoading.value = false }
+}
+async function exportCsv(type) {
+  try {
+    const titles = { patients: '在管患者明细', new: '本月新增患者明细', bound: '已绑定患者明细', warnings: '待处理预警明细', surveys: '满意度有效样本明细', followups: '本月完成随访明细' }
+    const d = new Date()
+    const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    await download('/api/admin/overview/export', { type }, `${titles[type] || '统计明细'}-${day}.csv`)
+    ElMessage.success('已导出 CSV（手机号已脱敏，导出记录已写入操作日志）')
+  } catch (e) { ElMessage.error(e.message) }
+}
 async function loadOverview() {
   ovLoading.value = true
   try {
@@ -190,6 +224,8 @@ onMounted(() => { if (isHead) loadOverview(); else { load(); loadStats() } })
   .kpi b { font-size: 18px; }
 }
 .admin-kpi { grid-template-columns: repeat(6, 1fr); }
+.stat.card.clickable { cursor: pointer; transition: .15s; }
+.stat.card.clickable:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(64,158,255,.16); }
 .sec-title { font-weight: 600; margin-bottom: 10px; }
 .bars { display: flex; align-items: flex-end; gap: 24px; padding: 8px 12px 0; height: 220px; }
 .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; }
@@ -203,6 +239,8 @@ onMounted(() => { if (isHead) loadOverview(); else { load(); loadStats() } })
 .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 900px) { .admin-kpi { grid-template-columns: repeat(2, 1fr); } .two-col { grid-template-columns: 1fr; } .bars { gap: 8px; } }
 .admin-kpi { grid-template-columns: repeat(6, 1fr); }
+.stat.card.clickable { cursor: pointer; transition: .15s; }
+.stat.card.clickable:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(64,158,255,.16); }
 .sec-title { font-weight: 600; margin-bottom: 10px; }
 .bars { display: flex; align-items: flex-end; gap: 24px; padding: 8px 12px 0; height: 220px; }
 .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; }

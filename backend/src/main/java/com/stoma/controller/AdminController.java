@@ -10,11 +10,15 @@ import com.stoma.service.PermissionService;
 import com.stoma.service.RuleService;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -400,5 +404,136 @@ public class AdminController {
         out.put("satisfactionSample", satCnt); out.put("monthFollowups", monthFollowups);
         out.put("timepoints", timepoints); out.put("trend", trend); out.put("staffStats", staffStats); out.put("today", todayDyn);
         return ApiResult.ok(out);
+    }
+
+    // ---- 统计看板指标下钻与导出（P-02 / P-19） ----
+    @GetMapping("/overview/detail")
+    public ApiResult<Map<String, Object>> overviewDetail(@RequestParam(required = false) String type) {
+        requireHead();
+        return ApiResult.ok(boardDataset(type));
+    }
+
+    @GetMapping("/overview/export")
+    public ResponseEntity<byte[]> overviewExport(@RequestParam(required = false) String type) {
+        requireHead();
+        Map<String, Object> ds = boardDataset(type);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> columns = (List<Map<String, Object>>) ds.get("columns");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) ds.get("rows");
+        StringBuilder sb = new StringBuilder("\uFEFF");
+        sb.append(String.join(",", columns.stream().map(c -> csv(String.valueOf(c.get("label")))).toList())).append("\r\n");
+        for (Map<String, Object> r : rows) {
+            sb.append(String.join(",", columns.stream().map(c -> csv(r.get(c.get("key")) == null ? "" : String.valueOf(r.get(c.get("key"))))).toList())).append("\r\n");
+        }
+        logService.log("EXPORT", "统计看板导出:" + ds.get("title"), "共 " + rows.size() + " 行（手机号脱敏）");
+        byte[] bytes = sb.toString().getBytes(StandardCharsets.UTF_8);
+        String fileName = ds.get("title") + "-" + LocalDate.now() + ".csv";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + urlEnc(fileName))
+                .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
+                .body(bytes);
+    }
+
+    private String csv(String v) {
+        String s = v == null ? "" : v;
+        if (s.contains(",") || s.contains("\"") || s.contains("\n") || s.contains("\r")) return "\"" + s.replace("\"", "\"\"") + "\"";
+        return s;
+    }
+    private String urlEnc(String s) {
+        try { return java.net.URLEncoder.encode(s, StandardCharsets.UTF_8).replace("+", "%20"); } catch (Exception e) { return s; }
+    }
+
+    private Map<String, Object> boardDataset(String type) {
+        String t = type == null || type.isBlank() ? "patients" : type;
+        LocalDateTime monthStart = LocalDate.now().withDayOfMonth(1).atStartOfDay();
+        List<Patient> patients = patientRepo.findAll();
+        Map<Long, Patient> patientById = new HashMap<>();
+        for (Patient p : patients) patientById.put(p.getId(), p);
+        Map<Long, String> deptNames = new HashMap<>();
+        for (Department d : deptRepo.findAll()) deptNames.put(d.getId(), d.getName());
+        Map<Long, String> staffNames = new HashMap<>();
+        for (SysUser u : userRepo.findAll()) staffNames.put(u.getId(), u.getRealName() == null ? u.getUsername() : u.getRealName());
+
+        List<Map<String, Object>> columns = new ArrayList<>();
+        List<Map<String, Object>> rows = new ArrayList<>();
+        String title;
+        if ("warnings".equals(t)) {
+            title = "待处理预警明细";
+            for (String[] c : new String[][]{{"id", "预警编号"}, {"patientName", "患者"}, {"reason", "预警原因"}, {"createdAt", "触发时间"}}) columns.add(col(c[0], c[1]));
+            for (WarningRecord w : warningRepo.findByStatus("PENDING")) {
+                Patient p = patientById.get(w.getPatientId());
+                Map<String, Object> r = new LinkedHashMap<>();
+                r.put("id", w.getId()); r.put("patientName", p == null ? "—" : p.getName());
+                r.put("reason", w.getReason() == null ? "" : w.getReason());
+                r.put("createdAt", w.getCreatedAt() == null ? "" : w.getCreatedAt().toString().replace("T", " ").substring(0, Math.min(16, w.getCreatedAt().toString().length())));
+                rows.add(r);
+            }
+        } else if ("surveys".equals(t)) {
+            title = "满意度有效样本明细";
+            for (String[] c : new String[][]{{"patientName", "患者"}, {"avgScore", "平均分"}, {"submittedAt", "提交时间"}}) columns.add(col(c[0], c[1]));
+            for (SurveyPush push : surveyPushRepo.findByStatus("SUBMITTED")) {
+                Double avg = surveyAvg(push.getAnswers());
+                if (avg == null) continue;
+                Patient p = patientById.get(push.getPatientId());
+                Map<String, Object> r = new LinkedHashMap<>();
+                r.put("patientName", p == null ? "—" : p.getName());
+                r.put("avgScore", Math.round(avg * 100) / 100.0);
+                r.put("submittedAt", push.getSubmittedAt() == null ? "" : push.getSubmittedAt().toString().replace("T", " ").substring(0, Math.min(16, push.getSubmittedAt().toString().length())));
+                rows.add(r);
+            }
+        } else if ("followups".equals(t)) {
+            title = "本月完成随访明细";
+            for (String[] c : new String[][]{{"patientName", "患者"}, {"timepoint", "时点"}, {"doctorName", "主管医护"}, {"planDate", "计划日期"}, {"completedAt", "完成时间"}, {"makeup", "是否补录"}}) columns.add(col(c[0], c[1]));
+            for (FollowupPlan plan : planRepo.findAll()) {
+                if (!"DONE".equals(plan.getStatus()) || plan.getCompletedAt() == null || plan.getCompletedAt().isBefore(monthStart)) continue;
+                Patient p = patientById.get(plan.getPatientId());
+                Map<String, Object> r = new LinkedHashMap<>();
+                r.put("patientName", p == null ? "—" : p.getName());
+                r.put("timepoint", plan.getTimepoint());
+                r.put("doctorName", p == null || p.getDoctorId() == null ? "—" : staffNames.getOrDefault(p.getDoctorId(), "—"));
+                r.put("planDate", plan.getPlanDate() == null ? "" : plan.getPlanDate().toString());
+                r.put("completedAt", plan.getCompletedAt().toString().replace("T", " ").substring(0, 16));
+                r.put("makeup", Boolean.TRUE.equals(plan.getMakeup()) ? "是" : "否");
+                rows.add(r);
+            }
+        } else {
+            boolean onlyNew = "new".equals(t);
+            boolean onlyBound = "bound".equals(t);
+            title = onlyNew ? "本月新增患者明细" : (onlyBound ? "已绑定患者明细" : "在管患者明细");
+            for (String[] c : new String[][]{{"name", "姓名"}, {"gender", "性别"}, {"age", "年龄"}, {"phone", "手机号（脱敏）"}, {"deptName", "科室"}, {"doctorName", "主管医护"}, {"bound", "绑定状态"}, {"createdAt", "建档时间"}}) columns.add(col(c[0], c[1]));
+            Set<Long> activeBound = bindingRepo.findAll().stream().filter(b -> "ACTIVE".equals(b.getStatus())).map(Binding::getPatientId).collect(Collectors.toSet());
+            for (Patient p : patients) {
+                boolean bound = activeBound.contains(p.getId()) || p.getUserId() != null;
+                if (onlyNew && (p.getCreatedAt() == null || p.getCreatedAt().isBefore(monthStart))) continue;
+                if (onlyBound && !bound) continue;
+                Map<String, Object> r = new LinkedHashMap<>();
+                r.put("name", p.getName());
+                r.put("gender", "M".equals(p.getGender()) ? "男" : "女");
+                r.put("age", p.getAge());
+                r.put("phone", maskPhone(p.getPhone()));
+                r.put("deptName", p.getDeptId() == null ? "—" : deptNames.getOrDefault(p.getDeptId(), "—"));
+                r.put("doctorName", p.getDoctorId() == null ? "—" : staffNames.getOrDefault(p.getDoctorId(), "—"));
+                r.put("bound", bound ? "已绑定" : "未绑定");
+                r.put("createdAt", p.getCreatedAt() == null ? "" : p.getCreatedAt().toString().replace("T", " ").substring(0, 16));
+                rows.add(r);
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("type", t); out.put("title", title); out.put("columns", columns); out.put("rows", rows);
+        out.put("total", rows.size());
+        return out;
+    }
+    private Map<String, Object> col(String key, String label) {
+        Map<String, Object> m = new LinkedHashMap<>(); m.put("key", key); m.put("label", label); return m;
+    }
+    private Double surveyAvg(String answers) {
+        if (answers == null) return null;
+        try {
+            List<Map<String, Object>> ans = mapper.readValue(answers, new TypeReference<List<Map<String, Object>>>() {});
+            double s = 0; int c = 0;
+            for (Map<String, Object> a : ans) if (a.get("score") != null) { s += Double.parseDouble(String.valueOf(a.get("score"))); c++; }
+            return c > 0 ? s / c : null;
+        } catch (Exception e) { return null; }
     }
 }

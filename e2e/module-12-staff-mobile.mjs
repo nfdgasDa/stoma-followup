@@ -40,6 +40,10 @@ async function loginStaff(page) {
     const inputs = document.querySelectorAll('input')
     inputs[0].value = 'admin'; inputs[0].dispatchEvent(new Event('input', { bubbles: true }))
     inputs[1].value = '123456'; inputs[1].dispatchEvent(new Event('input', { bubbles: true }))
+    const q = document.querySelector('[data-question]')?.getAttribute('data-question') || ''
+    const m = q.match(/(\d+)\s*([+-])\s*(\d+)/)
+    const ans = m ? (m[2] === '+' ? Number(m[1]) + Number(m[3]) : Number(m[1]) - Number(m[3])) : ''
+    inputs[2].value = String(ans); inputs[2].dispatchEvent(new Event('input', { bubbles: true }))
   })
   await clickByText(page, 'button', '登录')
   await sleep(2000)

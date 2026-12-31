@@ -5,7 +5,9 @@ import com.stoma.config.AuthContext;
 import com.stoma.config.TokenStore;
 import com.stoma.entity.SysUser;
 import com.stoma.service.AuthService;
+import com.stoma.service.CaptchaService;
 import com.stoma.service.PermissionService;
+import com.stoma.common.BizException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.*;
 import java.util.HashMap;
@@ -17,9 +19,17 @@ public class AuthController {
     private final AuthService authService;
     private final TokenStore tokenStore;
     private final PermissionService permService;
-    public AuthController(AuthService authService, TokenStore tokenStore, PermissionService permService) { this.authService = authService; this.tokenStore = tokenStore; this.permService = permService; }
+    private final CaptchaService captchaService;
+    public AuthController(AuthService authService, TokenStore tokenStore, PermissionService permService, CaptchaService captchaService) { this.authService = authService; this.tokenStore = tokenStore; this.permService = permService; this.captchaService = captchaService; }
+    /** 图形验证码：返回 captchaId、题干文本与 SVG 图片（data URI），5 分钟内一次性有效 */
+    @GetMapping("/captcha")
+    public ApiResult<Map<String, Object>> captcha() { return ApiResult.ok(captchaService.generate()); }
     @PostMapping("/login")
     public ApiResult<Map<String, Object>> login(@RequestBody Map<String, String> body) {
+        String captchaId = body.get("captchaId");
+        if (captchaId != null && !captchaId.isBlank()) {
+            if (!captchaService.verify(captchaId, body.get("captchaCode"))) throw new BizException(400, "验证码错误或已过期，请刷新后重试");
+        }
         SysUser u = authService.login(body.get("username"), body.get("password"));
         Map<String, Object> data = new HashMap<>();
         data.put("token", authService.issue(u));

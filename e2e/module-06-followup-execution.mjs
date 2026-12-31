@@ -105,14 +105,15 @@ try {
   check('预置 5 份量表', (r.json?.data || []).length === 5, JSON.stringify((r.json?.data || []).map(x => x.scale.code)))
   const d7Scale = r.json.data.find(x => x.scale.code === 'SCALE_D7').scale
   r = await call('DELETE', `/api/scales/${d7Scale.id}`, { token: adminToken })
-  check('已产生记录的量表不可删除', r.status === 400 && r.json?.message === '该量表已有随访记录，不可删除', JSON.stringify(r.json))
+  check('已产生记录的量表删除降级为停用且保留历史记录', r.json?.code === 0 && r.json?.data?.enabled === false && Number(sql(`select count(*) from fu_scale where id=${d7Scale.id}`).trim()) === 1, JSON.stringify(r.json))
+  await call('PUT', `/api/scales/${d7Scale.id}`, { token: adminToken, body: { enabled: true } })
   r = await call('POST', '/api/scales', { token: adminToken, body: { code: 'SCALE_T6', name: '验收临时量表', timepoint: 'D7', enabled: true } })
   const tmpScaleId = r.json?.data?.id
   check('新增临时量表成功', r.json?.code === 0 && tmpScaleId, JSON.stringify(r.json))
   r = await call('DELETE', `/api/scales/${tmpScaleId}`, { token: docToken })
   check('非科室负责人不可删除量表（403）', r.status === 403, JSON.stringify(r.json))
   r = await call('DELETE', `/api/scales/${tmpScaleId}`, { token: adminToken })
-  check('未产生记录的量表可删除', r.json?.code === 0, JSON.stringify(r.json))
+  check('未产生记录的量表删除降级为停用', r.json?.code === 0 && r.json?.data?.enabled === false, JSON.stringify(r.json))
 
   // ===== 工作台与统计 =====
   r = await call('GET', '/api/dashboard/summary', { token: docToken })

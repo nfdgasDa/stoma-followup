@@ -58,14 +58,14 @@ public class FollowupController {
         return ApiResult.ok(scaleRepo.save(s));
     }
     @DeleteMapping("/api/scales/{id}")
-    public ApiResult<Void> deleteScale(@PathVariable Long id) {
+    public ApiResult<Scale> deleteScale(@PathVariable Long id) {
         requireHead();
         Scale s = scaleRepo.findById(id).orElseThrow(() -> new BizException("量表不存在"));
-        if (recordRepo.existsByScaleId(id)) throw new BizException("该量表已有随访记录，不可删除");
-        if (questionRepo.existsByScaleId(id)) questionRepo.deleteAll(questionRepo.findByScaleIdOrderBySeqAsc(id));
-        scaleRepo.delete(s);
-        logService.log("DELETE", "量表:" + s.getName(), "成功");
-        return ApiResult.ok();
+        // 管理端删除统一降级为停用：保留量表与历史随访记录
+        s.setEnabled(false);
+        scaleRepo.save(s);
+        logService.log("DISABLE", "量表:" + s.getName(), "降级为停用（保留历史数据）");
+        return ApiResult.ok(s);
     }
     @PutMapping("/api/scales/{id}/questions")
     public ApiResult<List<ScaleQuestion>> saveQuestions(@PathVariable Long id, @RequestBody List<ScaleQuestion> qs) {
