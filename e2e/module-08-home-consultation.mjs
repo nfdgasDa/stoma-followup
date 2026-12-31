@@ -82,7 +82,11 @@ try {
   const emHours = (new Date(emT.dueAt) - new Date(emT.createdAt)) / 3600000
   const nmHours = (new Date(normalT.dueAt) - new Date(normalT.createdAt)) / 3600000
   check('急症描述自动标记急症工单', emT?.emergency === true && emT?.status === 'PENDING', JSON.stringify(emT))
-  check('急症工单 2 个工作小时、普通工单 24 个工作小时响应时限', emHours > 0 && emHours <= 2.1 && nmHours > 2, `em=${emHours.toFixed(2)}h, normal=${nmHours.toFixed(2)}h`)
+  // 响应时限按工作日 8:00-18:00 顺延，跨夜间/周末/节假日时实际间隔会大于名义时长，故按“急症远早于普通”判定
+  const emDue = new Date(emT.dueAt).getTime(), nmDue = new Date(normalT.dueAt).getTime()
+  check('急症工单 2 个工作小时、普通工单 24 个工作小时响应时限（跨非工作时段顺延）',
+    emHours > 0 && nmHours > emHours && emDue > Date.now() && (nmDue - emDue) >= 20 * 3600000,
+    `em=${emHours.toFixed(2)}h, normal=${nmHours.toFixed(2)}h, diff=${((nmDue - emDue) / 3600000).toFixed(1)}h`)
 
   r = await call('GET', '/api/patient/tickets', { token: patToken })
   check('患者端可见本人两条工单', (r.json?.data || []).filter(t => tickets.includes(t.id)).length === 2, JSON.stringify((r.json?.data || []).map(t => t.id)))

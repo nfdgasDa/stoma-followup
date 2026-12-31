@@ -49,18 +49,19 @@ public class CaptchaService {
         int w = 120, h = 40;
         StringBuilder sb = new StringBuilder();
         sb.append("<svg xmlns='http://www.w3.org/2000/svg' width='").append(w).append("' height='").append(h).append("' viewBox='0 0 ").append(w).append(' ').append(h).append("'>");
-        sb.append("<rect width='100%' height='100%' fill='#f0f4f8' rx='6'/>");
-        String[] colors = {"#0f6e6e", "#2f5fd0", "#8a4bd1", "#c2410c"};
+        sb.append("<rect width='100%' height='100%' fill='#1c1813' rx='6'/>");
+        sb.append("<rect x='0.5' y='0.5' width='").append(w - 1).append("' height='").append(h - 1).append("' fill='none' rx='6' stroke='#E4B97E' stroke-opacity='0.18'/>");
+        String[] colors = {"#E4B97E", "#C08A46", "#F6DDB4", "#9C7A4A"};
         for (int i = 0; i < 4; i++) {
             int x1 = random.nextInt(w), y1 = random.nextInt(h), x2 = random.nextInt(w), y2 = random.nextInt(h);
             sb.append("<line x1='").append(x1).append("' y1='").append(y1).append("' x2='").append(x2).append("' y2='").append(y2)
-              .append("' stroke='").append(colors[random.nextInt(colors.length)]).append("' stroke-opacity='0.25' stroke-width='1'/>");
+              .append("' stroke='").append(colors[random.nextInt(colors.length)]).append("' stroke-opacity='0.3' stroke-width='1'/>");
         }
         for (int i = 0; i < 5; i++) {
             int cx = random.nextInt(w), cy = random.nextInt(h), r = 1 + random.nextInt(2);
-            sb.append("<circle cx='").append(cx).append("' cy='").append(cy).append("' r='").append(r).append("' fill='#9fb3c8' fill-opacity='0.35'/>");
+            sb.append("<circle cx='").append(cx).append("' cy='").append(cy).append("' r='").append(r).append("' fill='#E4B97E' fill-opacity='0.25'/>");
         }
-        sb.append("<text x='50%' y='26' text-anchor='middle' font-family='Consolas,Menlo,monospace' font-size='20' font-weight='700' fill='#1f2d3d' letter-spacing='2'>")
+        sb.append("<text x='50%' y='26' text-anchor='middle' font-family='Consolas,Menlo,monospace' font-size='20' font-weight='700' fill='#F6DDB4' letter-spacing='2'>")
           .append(text.replace("&", "&amp;").replace("<", "&lt;")).append("</text>");
         sb.append("</svg>");
         return "data:image/svg+xml;base64," + Base64.getEncoder().encodeToString(sb.toString().getBytes(StandardCharsets.UTF_8));
